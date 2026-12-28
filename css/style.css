@@ -1398,3 +1398,89 @@ body::before {
   from { transform: translate3d(0, -1185px, 0); }
   to   { transform: translate3d(0, 0, 0); }
 }
+
+/* ==========================================================================
+   Manga Detail Page — Moving Panel Wall (#detail-panels)
+   ========================================================================== */
+#detail-panels {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  display: none;
+  contain: strict;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, #000 58%, transparent 100%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, #000 58%, transparent 100%);
+}
+#detail-hero.has-panels #detail-panels {
+  display: block;
+}
+#detail-panels .dp-in {
+  position: absolute;
+  inset: -6rem -4rem;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  transform: rotate(-7deg) scale(1.08);
+  opacity: 0.36;
+}
+#detail-panels .dp-strip {
+  width: clamp(118px, 23vw, 172px);
+  height: 2560px;
+  flex: none;
+  background-repeat: repeat-y;
+  background-size: 100% 1280px;
+  will-change: transform;
+  animation: dpStripUp 34s linear infinite;
+}
+#detail-panels .dp-strip.is-even {
+  animation-name: dpStripDown;
+  animation-duration: 40s;
+}
+#detail-panels .dp-strip.is-slow {
+  animation-duration: 46s;
+}
+@keyframes dpStripUp {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -1280px, 0); }
+}
+@keyframes dpStripDown {
+  from { transform: translate3d(0, -1280px, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+/* Fallback column mode if user adds custom raw PANEL_SETS for other manga */
+#detail-panels .dp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: clamp(118px, 23vw, 172px);
+  flex: none;
+  will-change: transform;
+  animation: dpColUp 36s ease-in-out infinite alternate;
+}
+#detail-panels .dp-col.is-even {
+  animation-name: dpColDown;
+  animation-duration: 44s;
+  margin-top: -5rem;
+}
+#detail-panels .dp-col img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+@keyframes dpColUp {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -38%, 0); }
+}
+@keyframes dpColDown {
+  from { transform: translate3d(0, -38%, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #detail-panels .dp-strip,
+  #detail-panels .dp-col {
+    animation: none !important;
+  }
+}
