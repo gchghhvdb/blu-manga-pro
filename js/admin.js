@@ -394,6 +394,7 @@ function setProgress(visible, text, pct) {
 async function ghApi(cfg, method, endpoint, bodyObj) {
   const opts = {
     method,
+    cache: "no-store",
     headers: {
       Authorization: `Bearer ${cfg.token}`,
       Accept: "application/vnd.github+json"
@@ -403,10 +404,16 @@ async function ghApi(cfg, method, endpoint, bodyObj) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(bodyObj);
   }
-  const res = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}${endpoint}`, opts);
+  let url = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}${endpoint}`;
+  if (method === "GET") {
+    url += (url.includes("?") ? "&" : "?") + "t=" + Date.now();
+  }
+  const res = await fetch(url, opts);
   if (!res.ok) {
     const errTxt = await res.text().catch(() => "");
-    throw new Error(`خطای گیت‌هاب (${res.status}): ${errTxt.slice(0, 140)}`);
+    const err = new Error(`خطای گیت‌هاب (${res.status}): ${errTxt.slice(0, 140)}`);
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }
@@ -419,8 +426,8 @@ async function ghCreateBlob(cfg, base64Content) {
   return data.sha;
 }
 
-async function ghCommitMultipleFiles(cfg, filesList, message) {
-  // 1. Get default branch (main) HEAD commit & its base tree
+async function ghCommitMultipleFiles(cfg, filesList, message, attempt = 1) {
+  // 1. Always fetch fresh default branch HEAD commit & its base tree (no cache!)
   const repoInfo = await ghApi(cfg, "GET", "");
   const branch = repoInfo.default_branch || "main";
   const refData = await ghApi(cfg, "GET", `/git/ref/heads/${branch}`);
@@ -447,12 +454,20 @@ async function ghCommitMultipleFiles(cfg, filesList, message) {
     parents: [headSha]
   });
 
-  // 4. Move branch pointer ONCE -> triggers ONLY 1 GitHub Pages build!
-  await ghApi(cfg, "PATCH", `/git/refs/heads/${branch}`, {
-    sha: newCommit.sha,
-    force: false
-  });
-  return newCommit.sha;
+  // 4. Move branch pointer ONCE (auto-retry once on 422 race without re-uploading blobs!)
+  try {
+    await ghApi(cfg, "PATCH", `/git/refs/heads/${branch}`, {
+      sha: newCommit.sha,
+      force: false
+    });
+    return newCommit.sha;
+  } catch (err) {
+    if (err && err.status === 422 && attempt < 3) {
+      await new Promise(r => setTimeout(r, 700));
+      return ghCommitMultipleFiles(cfg, filesList, message, attempt + 1);
+    }
+    throw err;
+  }
 }
 
 /* ---------- Main Upload Flow (All Pages in 1 Single Commit) ---------- */
@@ -536,6 +551,11 @@ async function uploadChapterToGithub() {
     showToast("چپتر با موفقیت و در یک کامیت واحد ثبت شد!");
     clearSelectedPages();
     document.getElementById("adm-ch-title").value = "";
+    const numVal = Number(chNum);
+    if (!isNaN(numVal)) {
+      document.getElementById("adm-ch-num").value = numVal + 1;
+      updateTargetPathPreview();
+    }
     renderExistingChapters();
 
     doneBox.innerHTML = `
@@ -590,7 +610,8 @@ async function loadChaptersRegistry(preferGithub = false) {
   const cfg = getGhConfig();
   if (preferGithub && cfg.token) {
     try {
-      const res = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/data/chapters.json`, {
+      const res = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/data/chapters.json?t=${Date.now()}`, {
+        cache: "no-store",
         headers: { Authorization: `Bearer ${cfg.token}`, Accept: "application/vnd.github+json" }
       });
       if (res.ok) {
