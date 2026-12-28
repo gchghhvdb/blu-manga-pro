@@ -513,6 +513,15 @@ document.addEventListener("DOMContentLoaded", () => {
   document.title = `${currentManga.titleFa} | بلو مانگا`;
   document.getElementById("detail-backdrop").style.backgroundImage = `url('${thumbUrl(currentManga.cover)}')`;
   applyDetailPanels(activeMangaId);
+  fetch("data/backgrounds.json?t=" + Date.now())
+    .then(r => r.ok ? r.json() : null)
+    .then(bgMap => {
+      if (bgMap && Array.isArray(bgMap[String(activeMangaId)]) && bgMap[String(activeMangaId)].length) {
+        PANEL_STRIPS[String(activeMangaId)] = bgMap[String(activeMangaId)];
+        applyDetailPanels(activeMangaId);
+      }
+    })
+    .catch(() => {});
   document.getElementById("d-cover").src = cv(currentManga.cover);
   document.getElementById("d-cover").alt = currentManga.titleFa;
   document.getElementById("d-status").textContent = currentManga.status || "";

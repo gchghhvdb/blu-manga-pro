@@ -686,12 +686,271 @@ async function deleteChapterEntry(mangaId, chNum) {
   renderExistingChapters();
 }
 
+
+/* ---------- Moving Background Builder (assets/backgrounds/<slug>/strip-a.webp & strip-b.webp) ---------- */
+let bgSelectedFiles = [];
+let backgroundsDb = {};
+
+function switchAdminTab(tab) {
+  const isBg = tab === "backgrounds";
+  document.getElementById("adm-panel-chapters").style.display = isBg ? "none" : "flex";
+  document.getElementById("adm-panel-backgrounds").style.display = isBg ? "flex" : "none";
+  document.getElementById("adm-tab-ch").classList.toggle("is-active", !isBg);
+  document.getElementById("adm-tab-bg").classList.toggle("is-active", isBg);
+  document.getElementById("adm-tab-ch").setAttribute("aria-selected", String(!isBg));
+  document.getElementById("adm-tab-bg").setAttribute("aria-selected", String(isBg));
+}
+
+function populateBgMangaSelect() {
+  const sel = document.getElementById("bg-manga");
+  if (!sel) return;
+  sel.innerHTML = mangaDatabase.map(m =>
+    `<option value="${m.id}">${m.titleFa} (${m.titleEn})</option>`
+  ).join("");
+  // Default to Vagabond if present, else first
+  const vag = mangaDatabase.find(m => /vagabond/i.test(m.titleEn || ""));
+  if (vag) sel.value = String(vag.id);
+  onBgMangaChange();
+}
+
+function getSelectedBgManga() {
+  const id = Number(document.getElementById("bg-manga")?.value || 0);
+  return mangaDatabase.find(m => m.id === id) || mangaDatabase[0];
+}
+
+function onBgMangaChange() {
+  const m = getSelectedBgManga();
+  if (!m) return;
+  const slug = slugifyManga(m);
+  document.getElementById("bg-prev-cover").src = cv(m.cover);
+  document.getElementById("bg-prev-cover").alt = m.titleFa;
+  document.getElementById("bg-prev-title").textContent = `${m.titleFa} — ${m.titleEn}`;
+  document.getElementById("bg-prev-path").textContent = `assets/backgrounds/${slug}/strip-a.webp & strip-b.webp`;
+}
+
+function handleBgFilesSelected(fileList) {
+  if (!fileList || !fileList.length) return;
+  const incoming = Array.from(fileList).filter(f => f.type.startsWith("image/")).sort(naturalCompare);
+  for (const file of incoming) {
+    bgSelectedFiles.push({ file, url: URL.createObjectURL(file), name: file.name });
+  }
+  document.getElementById("bg-files-input").value = "";
+  renderBgGrid();
+}
+
+function renderBgGrid() {
+  const grid = document.getElementById("bg-grid");
+  const badge = document.getElementById("bg-count-badge");
+  if (!grid) return;
+  badge.textContent = `${bgSelectedFiles.length} تصویر`;
+  grid.innerHTML = bgSelectedFiles.map((p, idx) => `
+    <div class="page-tile">
+      <span class="page-num-tag">${idx + 1}</span>
+      <img src="${p.url}" alt="پنل ${idx + 1}" loading="lazy" />
+      <div class="page-tile-actions">
+        <button type="button" class="btn-del" onclick="removeBgFile(${idx})" aria-label="حذف"><i class="fa-solid fa-xmark"></i> حذف</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function removeBgFile(idx) {
+  const [rem] = bgSelectedFiles.splice(idx, 1);
+  if (rem && rem.url) URL.revokeObjectURL(rem.url);
+  renderBgGrid();
+}
+
+function clearBgFiles() {
+  bgSelectedFiles.forEach(p => p.url && URL.revokeObjectURL(p.url));
+  bgSelectedFiles = [];
+  renderBgGrid();
+}
+
+function setBgProgress(visible, text, pct) {
+  const box = document.getElementById("bg-progress-box");
+  if (!box) return;
+  box.classList.toggle("is-visible", visible);
+  if (text !== undefined) document.getElementById("bg-progress-text").textContent = text;
+  if (pct !== undefined) {
+    const p = Math.max(0, Math.min(100, Math.round(pct)));
+    document.getElementById("bg-progress-pct").textContent = `${p}%`;
+    document.getElementById("bg-progress-fill").style.width = `${p}%`;
+  }
+}
+
+function loadImageObj(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const u = URL.createObjectURL(file);
+    img.onload = () => { URL.revokeObjectURL(u); resolve(img); };
+    img.onerror = e => { URL.revokeObjectURL(u); reject(e); };
+    img.src = u;
+  });
+}
+
+function drawRoundedImage(ctx, img, x, y, w, h, r) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.clip();
+  // Cover-fit draw
+  const srcRatio = (img.naturalWidth || img.width) / (img.naturalHeight || img.height);
+  const dstRatio = w / h;
+  let sx = 0, sy = 0, sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height;
+  if (srcRatio > dstRatio) {
+    sw = sh * dstRatio;
+    sx = ((img.naturalWidth || img.width) - sw) / 2;
+  } else {
+    sh = sw / dstRatio;
+    sy = ((img.naturalHeight || img.height) - sh) / 2;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  ctx.restore();
+}
+
+async function composeSeamlessStripBase64(filesSubset) {
+  const colW = 170;
+  const targetH = 1280;
+  const gap = 10;
+  const radius = 10;
+  const imgs = [];
+  for (const item of filesSubset) {
+    imgs.push(await loadImageObj(item.file));
+  }
+  // Ensure at least 5 tiles per strip by cycling if user selected fewer images
+  const tiles = [];
+  const count = Math.max(5, Math.min(6, imgs.length));
+  for (let i = 0; i < count; i++) tiles.push(imgs[i % imgs.length]);
+
+  const tileH = Math.floor((targetH - gap * count) / count);
+  const canvas = document.createElement("canvas");
+  canvas.width = colW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, colW, targetH);
+
+  let y = 0;
+  for (let i = 0; i < count; i++) {
+    const h = i === count - 1 ? Math.max(80, targetH - y - gap) : tileH;
+    drawRoundedImage(ctx, tiles[i], 0, y, colW, h, radius);
+    y += h + gap;
+  }
+  const webp = canvas.toDataURL("image/webp", 0.72);
+  if (webp.startsWith("data:image/webp")) return { base64: webp.split(",")[1], ext: "webp" };
+  return { base64: canvas.toDataURL("image/jpeg", 0.8).split(",")[1], ext: "jpg" };
+}
+
+async function loadBackgroundsRegistry(cfg) {
+  if (cfg && cfg.token) {
+    try {
+      const res = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/data/backgrounds.json?t=${Date.now()}`, {
+        cache: "no-store",
+        headers: { Authorization: `Bearer ${cfg.token}`, Accept: "application/vnd.github+json" }
+      });
+      if (res.ok) {
+        const j = await res.json();
+        const bin = atob((j.content || "").replace(/\s/g, ""));
+        const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+        backgroundsDb = JSON.parse(new TextDecoder().decode(bytes)) || {};
+        return;
+      }
+    } catch (e) {}
+  }
+  try {
+    const r = await fetch("data/backgrounds.json?t=" + Date.now());
+    backgroundsDb = r.ok ? (await r.json()) || {} : {};
+  } catch (e) {
+    backgroundsDb = {};
+  }
+}
+
+async function uploadBackgroundToGithub() {
+  const cfg = getGhConfig();
+  if (!cfg.token) {
+    document.getElementById("gh-settings-body").style.display = "flex";
+    showToast("اول در مرحله ۱ توکن گیت‌هاب رو وارد و ذخیره کن");
+    return;
+  }
+  if (bgSelectedFiles.length < 2) {
+    showToast("حداقل ۲ تصویر (پیشنهادی ۶ تا ۱۲ پنل) برای ساخت بگراند متحرک انتخاب کن");
+    return;
+  }
+
+  const m = getSelectedBgManga();
+  const slug = slugifyManga(m);
+  const btn = document.getElementById("btn-upload-bg");
+  const doneBox = document.getElementById("bg-done-link");
+  btn.disabled = true;
+  doneBox.style.display = "none";
+
+  try {
+    setBgProgress(true, "در حال ساخت نوار اول بگراند (WebP)...", 15);
+    const half = Math.ceil(bgSelectedFiles.length / 2);
+    const setA = bgSelectedFiles.slice(0, half);
+    const setB = bgSelectedFiles.slice(half);
+    const stripA = await composeSeamlessStripBase64(setA);
+
+    setBgProgress(true, "در حال ساخت نوار دوم بگراند (WebP)...", 35);
+    const stripB = await composeSeamlessStripBase64(setB.length ? setB : setA.slice().reverse());
+
+    setBgProgress(true, "در حال آپلود نوارها داخل پوشه اختصاصی مانگا...", 60);
+    await loadBackgroundsRegistry(cfg);
+
+    const pathA = `assets/backgrounds/${slug}/strip-a.${stripA.ext}`;
+    const pathB = `assets/backgrounds/${slug}/strip-b.${stripB.ext}`;
+    const [shaA, shaB] = await Promise.all([
+      ghCreateBlob(cfg, stripA.base64),
+      ghCreateBlob(cfg, stripB.base64)
+    ]);
+
+    backgroundsDb[String(m.id)] = [pathA, pathB];
+    const regSha = await ghCreateBlob(cfg, utf8ToBase64(JSON.stringify(backgroundsDb, null, 2)));
+
+    setBgProgress(true, "ثبت نهایی در یک کامیت واحد...", 88);
+    await ghCommitMultipleFiles(
+      cfg,
+      [
+        { path: pathA, sha: shaA },
+        { path: pathB, sha: shaB },
+        { path: "data/backgrounds.json", sha: regSha }
+      ],
+      `Add moving background for ${slug}`
+    );
+
+    setBgProgress(true, `بگراند متحرک «${m.titleFa}» در assets/backgrounds/${slug}/ ثبت شد!`, 100);
+    showToast("بگراند متحرک با موفقیت آپلود شد!");
+    clearBgFiles();
+
+    doneBox.innerHTML = `
+      <a href="manga.html?id=${m.id}" class="btn-secondary" style="width:100%;justify-content:center;border-color:rgba(34,197,94,.45);color:#86efac;">
+        <i class="fa-solid fa-eye" aria-hidden="true"></i>
+        <span>مشاهده بگراند متحرک در صفحه‌ی «${m.titleFa}» (پس از ~۱ دقیقه)</span>
+      </a>`;
+    doneBox.style.display = "block";
+  } catch (err) {
+    setBgProgress(true, err.message || "خطا در آپلود بگراند", 0);
+    showToast("آپلود بگراند متوقف شد");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 /* ---------- Boot ---------- */
 document.addEventListener("DOMContentLoaded", async () => {
   initDatabase();
   loadSavedGhConfig();
   await loadChaptersRegistry(false);
   populateMangaSelect();
+  populateBgMangaSelect();
 
   const dz = document.getElementById("drop-zone");
   if (dz) {
