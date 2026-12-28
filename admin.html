@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Vazirmatn:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-  <link rel="stylesheet" href="css/style.css?v=7" />
+  <link rel="stylesheet" href="css/style.css?v=14" />
   <style>
     .admin-wrap { max-width: 860px; margin: 0 auto; padding: 20px 16px 64px; display: flex; flex-direction: column; gap: 18px; }
     .admin-card {
@@ -423,17 +423,11 @@
 
         <div class="admin-grid-2">
           <div>
-            <label class="admin-label" for="new-mg-genre">ژانر اصلی</label>
-            <select id="new-mg-genre" class="admin-select">
-              <option value="اکشن و رزمی">اکشن و رزمی</option>
-              <option value="تاریک و روانشناختی">تاریک و روانشناختی</option>
-              <option value="سینن">سینن</option>
-              <option value="شونن">شونن</option>
-              <option value="ماجراجویی">ماجراجویی</option>
-              <option value="فانتزی">فانتزی</option>
-              <option value="ورزشی و درام">ورزشی و درام</option>
-              <option value="تاریخی">تاریخی</option>
-              <option value="رازآلود و هیجان‌انگیز">رازآلود و هیجان‌انگیز</option>
+            <label class="admin-label" for="new-mg-type">نوع اثر *</label>
+            <select id="new-mg-type" class="admin-select">
+              <option value="manga">مانگا (ژاپنی — تک‌صفحه)</option>
+              <option value="manhwa">مانهوا (کره‌ای — اسکرول عمودی وب‌تون)</option>
+              <option value="manhua">مانها (چینی — اسکرول عمودی)</option>
             </select>
           </div>
           <div>
@@ -444,6 +438,21 @@
               <option value="متوقف">متوقف</option>
             </select>
           </div>
+        </div>
+
+        <div>
+          <label class="admin-label" for="new-mg-genre">ژانر اصلی</label>
+          <select id="new-mg-genre" class="admin-select">
+            <option value="اکشن و رزمی">اکشن و رزمی</option>
+            <option value="فانتزی">فانتزی</option>
+            <option value="تاریک و روانشناختی">تاریک و روانشناختی</option>
+            <option value="سینن">سینن</option>
+            <option value="شونن">شونن</option>
+            <option value="ماجراجویی">ماجراجویی</option>
+            <option value="ورزشی و درام">ورزشی و درام</option>
+            <option value="تاریخی">تاریخی</option>
+            <option value="رازآلود و هیجان‌انگیز">رازآلود و هیجان‌انگیز</option>
+          </select>
         </div>
 
         <div class="admin-grid-2">
@@ -498,8 +507,8 @@
 
   <script src="js/covers.js"></script>
   <script src="js/data.js?v=13"></script>
-  <script src="js/common.js?v=13"></script>
+  <script src="js/common.js?v=14"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-  <script src="js/admin.js?v=13"></script>
+  <script src="js/admin.js?v=14"></script>
 </body>
 </html>
