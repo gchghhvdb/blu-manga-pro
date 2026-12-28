@@ -21,7 +21,7 @@ function chapterPages(mangaId, num) {
   const v = cfg.chapters[String(num)];
   if (Array.isArray(v)) return v;
   const ext = cfg.ext || "webp";
-  return Array.from({ length: v }, (_, i) => `${cfg.slug}/${num}/${String(i + 1).padStart(3, "0")}.${ext}`);
+  return Array.from({ length: v }, (_, i) => `chapters/${cfg.slug}/${num}/${String(i + 1).padStart(3, "0")}.${ext}`);
 }
 
 function updateDetailBookmarkUI() {

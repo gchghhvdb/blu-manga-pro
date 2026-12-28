@@ -1,0 +1,495 @@
+// Blu Manga — Studio Chapter Upload Admin (Direct GitHub API + Per-Manga Folders + Auto WebP)
+let chaptersDb = {};
+let selectedPages = []; // [{ file, url, name }]
+let ghConnected = false;
+
+const GH_STORAGE_KEY = "bluMangaGhCfg_v1";
+
+function slugifyManga(m) {
+  const raw = (m.titleEn || `manga-${m.id}`)
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return raw || `manga-${m.id}`;
+}
+
+function getGhConfig() {
+  return {
+    owner: (document.getElementById("gh-owner")?.value || "gchghhvdb").trim(),
+    repo: (document.getElementById("gh-repo")?.value || "blu-manga-pro").trim(),
+    token: (document.getElementById("gh-token")?.value || "").trim()
+  };
+}
+
+function loadSavedGhConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(GH_STORAGE_KEY) || "null");
+    if (saved) {
+      if (saved.owner) document.getElementById("gh-owner").value = saved.owner;
+      if (saved.repo) document.getElementById("gh-repo").value = saved.repo;
+      if (saved.token) {
+        document.getElementById("gh-token").value = saved.token;
+        setGhStatus(true, `${saved.owner}/${saved.repo}`);
+        document.getElementById("gh-settings-body").style.display = "none";
+      }
+    }
+  } catch (e) {}
+}
+
+function setGhStatus(ok, label) {
+  ghConnected = ok;
+  const pill = document.getElementById("gh-status-pill");
+  if (!pill) return;
+  pill.className = ok ? "status-pill is-ok" : "status-pill is-off";
+  pill.textContent = ok ? `متصل: ${label}` : "متصل نیست";
+}
+
+function toggleGhSettings() {
+  const body = document.getElementById("gh-settings-body");
+  if (!body) return;
+  body.style.display = body.style.display === "none" ? "flex" : "none";
+}
+
+async function saveAndTestGithub() {
+  const cfg = getGhConfig();
+  if (!cfg.owner || !cfg.repo || !cfg.token) {
+    showToast("لطفاً نام کاربری، ریپازیتوری و توکن گیت‌هاب را وارد کن");
+    return;
+  }
+  try {
+    const res = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}`, {
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        Accept: "application/vnd.github+json"
+      }
+    });
+    if (!res.ok) throw new Error(`کد خطا: ${res.status}`);
+    const data = await res.json();
+    if (data.permissions && data.permissions.push === false) {
+      showToast("توکن فقط خواندنی است؛ دسترسی Contents: Read & Write لازم است");
+      return;
+    }
+    localStorage.setItem(GH_STORAGE_KEY, JSON.stringify(cfg));
+    setGhStatus(true, `${cfg.owner}/${cfg.repo}`);
+    document.getElementById("gh-settings-body").style.display = "none";
+    showToast("اتصال به گیت‌هاب با موفقیت برقرار شد!");
+    loadChaptersRegistry(true);
+  } catch (err) {
+    setGhStatus(false, "");
+    showToast("اتصال ناموفق بود؛ توکن یا نام ریپازیتوری را چک کن");
+  }
+}
+
+function clearGithubToken() {
+  localStorage.removeItem(GH_STORAGE_KEY);
+  document.getElementById("gh-token").value = "";
+  setGhStatus(false, "");
+  document.getElementById("gh-settings-body").style.display = "flex";
+  showToast("توکن از حافظه دستگاه پاک شد");
+}
+
+function getSelectedManga() {
+  const id = Number(document.getElementById("adm-manga")?.value || 0);
+  return mangaDatabase.find(m => m.id === id) || mangaDatabase[0];
+}
+
+function populateMangaSelect() {
+  const sel = document.getElementById("adm-manga");
+  if (!sel) return;
+  sel.innerHTML = mangaDatabase.map(m =>
+    `<option value="${m.id}">${m.titleFa} (${m.titleEn})</option>`
+  ).join("");
+  onMangaChange();
+}
+
+function onMangaChange() {
+  const m = getSelectedManga();
+  if (!m) return;
+  const slug = slugifyManga(m);
+  document.getElementById("prev-cover").src = cv(m.cover);
+  document.getElementById("prev-cover").alt = m.titleFa;
+  document.getElementById("prev-title").textContent = `${m.titleFa} — ${m.titleEn}`;
+
+  // Auto-suggest next chapter number
+  const entry = chaptersDb[String(m.id)];
+  const existingNums = entry && entry.chapters ? Object.keys(entry.chapters).map(Number).filter(n => !isNaN(n)) : [];
+  const nextNum = existingNums.length ? Math.max(...existingNums) + 1 : 1;
+  document.getElementById("adm-ch-num").value = nextNum;
+
+  updateTargetPathPreview();
+  renderExistingChapters();
+}
+
+function updateTargetPathPreview() {
+  const m = getSelectedManga();
+  if (!m) return;
+  const slug = slugifyManga(m);
+  const ch = (document.getElementById("adm-ch-num")?.value || "1").trim();
+  const el = document.getElementById("prev-path");
+  if (el) el.textContent = `chapters/${slug}/${ch}/001.webp ...`;
+}
+
+function naturalCompare(a, b) {
+  return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+}
+
+function handleFilesSelected(fileList) {
+  if (!fileList || !fileList.length) return;
+  const incoming = Array.from(fileList).filter(f => f.type.startsWith("image/")).sort(naturalCompare);
+  for (const file of incoming) {
+    selectedPages.push({ file, url: URL.createObjectURL(file), name: file.name });
+  }
+  document.getElementById("pages-input").value = "";
+  renderSelectedPages();
+}
+
+function renderSelectedPages() {
+  const grid = document.getElementById("pages-grid");
+  const badge = document.getElementById("pages-count-badge");
+  const toolbar = document.getElementById("pages-toolbar");
+  if (!grid) return;
+
+  badge.textContent = `${selectedPages.length} صفحه`;
+  toolbar.style.display = selectedPages.length ? "flex" : "none";
+
+  grid.innerHTML = selectedPages.map((p, idx) => `
+    <div class="page-tile">
+      <span class="page-num-tag">${String(idx + 1).padStart(3, "0")}</span>
+      <img src="${p.url}" alt="صفحه ${idx + 1}" loading="lazy" />
+      <div class="page-tile-actions">
+        <button type="button" onclick="movePage(${idx}, -1)" aria-label="جابه‌جایی به قبل" ${idx === 0 ? "disabled style='opacity:.35'" : ""}>▶</button>
+        <button type="button" onclick="movePage(${idx}, 1)" aria-label="جابه‌جایی به بعد" ${idx === selectedPages.length - 1 ? "disabled style='opacity:.35'" : ""}>◀</button>
+        <button type="button" class="btn-del" onclick="removePage(${idx})" aria-label="حذف"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function movePage(idx, delta) {
+  const target = idx + delta;
+  if (target < 0 || target >= selectedPages.length) return;
+  const tmp = selectedPages[idx];
+  selectedPages[idx] = selectedPages[target];
+  selectedPages[target] = tmp;
+  renderSelectedPages();
+}
+
+function removePage(idx) {
+  const [removed] = selectedPages.splice(idx, 1);
+  if (removed && removed.url) URL.revokeObjectURL(removed.url);
+  renderSelectedPages();
+}
+
+function reversePagesOrder() {
+  selectedPages.reverse();
+  renderSelectedPages();
+}
+
+function clearSelectedPages() {
+  selectedPages.forEach(p => p.url && URL.revokeObjectURL(p.url));
+  selectedPages = [];
+  renderSelectedPages();
+}
+
+/* ---------- Image WebP Compression & Base64 ---------- */
+function fileToBase64(file, convertWebp) {
+  return new Promise((resolve, reject) => {
+    if (!convertWebp) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = String(reader.result || "");
+        const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+        resolve({ base64: res.split(",")[1], ext });
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    const img = new Image();
+    const objUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objUrl);
+      const maxW = 1400;
+      let w = img.naturalWidth || img.width;
+      let h = img.naturalHeight || img.height;
+      if (w > maxW) {
+        h = Math.round(h * (maxW / w));
+        w = maxW;
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, w, h);
+      const dataUrl = canvas.toDataURL("image/webp", 0.82);
+      if (dataUrl.startsWith("data:image/webp")) {
+        resolve({ base64: dataUrl.split(",")[1], ext: "webp" });
+      } else {
+        const jpgUrl = canvas.toDataURL("image/jpeg", 0.85);
+        resolve({ base64: jpgUrl.split(",")[1], ext: "jpg" });
+      }
+    };
+    img.onerror = e => { URL.revokeObjectURL(objUrl); reject(e); };
+    img.src = objUrl;
+  });
+}
+
+function utf8ToBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return btoa(bin);
+}
+
+/* ---------- GitHub Contents API Helpers ---------- */
+async function ghGetFileSha(cfg, path) {
+  const res = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${path}`, {
+    headers: { Authorization: `Bearer ${cfg.token}`, Accept: "application/vnd.github+json" }
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GitHub GET ${path}: ${res.status}`);
+  const j = await res.json();
+  return j.sha || null;
+}
+
+async function ghPutFile(cfg, path, base64Content, message) {
+  const sha = await ghGetFileSha(cfg, path);
+  const body = { message, content: base64Content };
+  if (sha) body.sha = sha;
+  const res = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${path}`, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${cfg.token}`,
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) {
+    const errTxt = await res.text().catch(() => "");
+    throw new Error(`خطای آپلود ${path} (${res.status}): ${errTxt.slice(0, 120)}`);
+  }
+  return res.json();
+}
+
+function setProgress(visible, text, pct) {
+  const box = document.getElementById("upload-progress-box");
+  if (!box) return;
+  box.classList.toggle("is-visible", visible);
+  if (text !== undefined) document.getElementById("upload-progress-text").textContent = text;
+  if (pct !== undefined) {
+    const p = Math.max(0, Math.min(100, Math.round(pct)));
+    document.getElementById("upload-progress-pct").textContent = `${p}%`;
+    document.getElementById("upload-progress-fill").style.width = `${p}%`;
+  }
+}
+
+/* ---------- Main Upload Flow ---------- */
+async function uploadChapterToGithub() {
+  const cfg = getGhConfig();
+  if (!cfg.token) {
+    document.getElementById("gh-settings-body").style.display = "flex";
+    showToast("اول در مرحله ۱ توکن گیت‌هاب رو وارد و ذخیره کن");
+    return;
+  }
+  if (!selectedPages.length) {
+    showToast("حداقل یک تصویر صفحه انتخاب کن");
+    return;
+  }
+
+  const m = getSelectedManga();
+  const slug = slugifyManga(m);
+  const chNum = String(document.getElementById("adm-ch-num").value || "").trim();
+  const chTitle = (document.getElementById("adm-ch-title").value || "").trim();
+  const convertWebp = document.getElementById("opt-webp").checked;
+
+  if (!chNum) { showToast("شماره چپتر را وارد کن"); return; }
+
+  const btn = document.getElementById("btn-upload-gh");
+  const doneBox = document.getElementById("upload-done-link");
+  btn.disabled = true;
+  doneBox.style.display = "none";
+
+  try {
+    // Refresh latest chapters.json from GitHub first so we never overwrite another edit
+    await loadChaptersRegistry(true);
+
+    const totalSteps = selectedPages.length + 1;
+    const uploadedPaths = [];
+
+    for (let i = 0; i < selectedPages.length; i++) {
+      const pageNumStr = String(i + 1).padStart(3, "0");
+      setProgress(true, `تبدیل و آپلود صفحه ${i + 1} از ${selectedPages.length}...`, ((i + 0.3) / totalSteps) * 100);
+      const { base64, ext } = await fileToBase64(selectedPages[i].file, convertWebp);
+      const relPath = `chapters/${slug}/${chNum}/${pageNumStr}.${ext}`;
+      await ghPutFile(cfg, relPath, base64, `Add ${slug} ch.${chNum} page ${pageNumStr}`);
+      uploadedPaths.push(relPath);
+      setProgress(true, `صفحه ${i + 1} از ${selectedPages.length} آپلود شد`, ((i + 1) / totalSteps) * 100);
+    }
+
+    // Update data/chapters.json
+    setProgress(true, "در حال ثبت چپتر در data/chapters.json...", 96);
+    const idKey = String(m.id);
+    if (!chaptersDb[idKey]) chaptersDb[idKey] = { slug, titles: {}, chapters: {} };
+    chaptersDb[idKey].slug = slug;
+    if (!chaptersDb[idKey].titles) chaptersDb[idKey].titles = {};
+    if (!chaptersDb[idKey].chapters) chaptersDb[idKey].chapters = {};
+    if (chTitle) chaptersDb[idKey].titles[chNum] = chTitle;
+    chaptersDb[idKey].chapters[chNum] = uploadedPaths;
+
+    const jsonStr = JSON.stringify(chaptersDb, null, 2);
+    await ghPutFile(cfg, "data/chapters.json", utf8ToBase64(jsonStr), `Register ${slug} chapter ${chNum} (${uploadedPaths.length} pages)`);
+
+    setProgress(true, `چپتر ${chNum} از «${m.titleFa}» با موفقیت منتشر شد!`, 100);
+    showToast("چپتر با موفقیت روی گیت‌هاب ثبت شد!");
+    clearSelectedPages();
+    document.getElementById("adm-ch-title").value = "";
+    renderExistingChapters();
+
+    doneBox.innerHTML = `
+      <a href="manga.html?id=${m.id}&tab=chapters" class="btn-secondary" style="width:100%;justify-content:center;border-color:rgba(34,197,94,.45);color:#86efac;">
+        <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i>
+        <span>مشاهده چپتر ${chNum} در صفحه‌ی «${m.titleFa}» (پس از ~۱ دقیقه بروزرسانی گیت‌هاب)</span>
+      </a>`;
+    doneBox.style.display = "block";
+  } catch (err) {
+    setProgress(true, err.message || "خطا در آپلود روی گیت‌هاب", 0);
+    showToast("آپلود متوقف شد؛ پیام خطا را ببین");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ---------- Manual Offline Fallback (No Token Needed) ---------- */
+function downloadChaptersJsonOnly() {
+  const m = getSelectedManga();
+  const slug = slugifyManga(m);
+  const chNum = String(document.getElementById("adm-ch-num").value || "").trim();
+  const chTitle = (document.getElementById("adm-ch-title").value || "").trim();
+  const convertWebp = document.getElementById("opt-webp").checked;
+
+  if (!chNum) { showToast("شماره چپتر را وارد کن"); return; }
+  const count = selectedPages.length;
+  if (!count) { showToast("اول عکس‌های صفحات چپتر رو انتخاب کن تا مسیرشون ثبت بشه"); return; }
+
+  const idKey = String(m.id);
+  if (!chaptersDb[idKey]) chaptersDb[idKey] = { slug, titles: {}, chapters: {} };
+  chaptersDb[idKey].slug = slug;
+  if (!chaptersDb[idKey].titles) chaptersDb[idKey].titles = {};
+  if (!chaptersDb[idKey].chapters) chaptersDb[idKey].chapters = {};
+  if (chTitle) chaptersDb[idKey].titles[chNum] = chTitle;
+
+  chaptersDb[idKey].chapters[chNum] = selectedPages.map((p, i) => {
+    const ext = convertWebp ? "webp" : ((p.name.split(".").pop() || "jpg").toLowerCase());
+    return `chapters/${slug}/${chNum}/${String(i + 1).padStart(3, "0")}.${ext}`;
+  });
+
+  const blob = new Blob([JSON.stringify(chaptersDb, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "chapters.json";
+  a.click();
+  renderExistingChapters();
+  showToast("فایل chapters.json دانلود شد؛ در پوشه data/ جایگزین کن");
+}
+
+/* ---------- Load & Manage Existing Chapters ---------- */
+async function loadChaptersRegistry(preferGithub = false) {
+  const cfg = getGhConfig();
+  if (preferGithub && cfg.token) {
+    try {
+      const res = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/data/chapters.json`, {
+        headers: { Authorization: `Bearer ${cfg.token}`, Accept: "application/vnd.github+json" }
+      });
+      if (res.ok) {
+        const j = await res.json();
+        const bin = atob((j.content || "").replace(/\s/g, ""));
+        const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+        chaptersDb = JSON.parse(new TextDecoder().decode(bytes));
+        renderExistingChapters();
+        return;
+      }
+    } catch (e) {}
+  }
+
+  try {
+    const r = await fetch("data/chapters.json?t=" + Date.now());
+    chaptersDb = r.ok ? (await r.json()) || {} : {};
+  } catch (e) {
+    chaptersDb = {};
+  }
+  renderExistingChapters();
+}
+
+function renderExistingChapters() {
+  const box = document.getElementById("existing-chapters-list");
+  const m = getSelectedManga();
+  if (!box || !m) return;
+  const entry = chaptersDb[String(m.id)];
+  const chMap = entry && entry.chapters ? entry.chapters : {};
+  const nums = Object.keys(chMap).sort((a, b) => Number(b) - Number(a));
+
+  if (!nums.length) {
+    box.innerHTML = `<div style="font-size:.82rem;color:var(--text-secondary);padding:10px 4px;">هنوز چپتری برای «${m.titleFa}» ثبت نشده است.</div>`;
+    return;
+  }
+
+  box.innerHTML = nums.map(num => {
+    const val = chMap[num];
+    const count = Array.isArray(val) ? val.length : Number(val || 0);
+    const title = entry.titles && entry.titles[num] ? ` — ${entry.titles[num]}` : "";
+    return `
+      <div class="ch-list-item">
+        <div style="min-width:0;">
+          <div style="font-weight:800;font-size:.88rem;">چپتر ${num}${title}</div>
+          <div style="font-size:.74rem;color:var(--text-secondary);">${count} صفحه</div>
+        </div>
+        <div style="display:flex;gap:8px;flex:none;">
+          <a href="manga.html?id=${m.id}&tab=chapters" class="btn-secondary" style="min-height:34px;padding:0 10px;font-size:.74rem;">مشاهده</a>
+          <button type="button" onclick="deleteChapterEntry('${m.id}', '${num}')" class="btn-secondary" style="min-height:34px;padding:0 10px;font-size:.74rem;color:#fca5a5;">حذف</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+async function deleteChapterEntry(mangaId, chNum) {
+  if (!confirm(`چپتر ${chNum} از لیست حذف شود؟`)) return;
+  const entry = chaptersDb[String(mangaId)];
+  if (!entry || !entry.chapters) return;
+  delete entry.chapters[String(chNum)];
+  if (entry.titles) delete entry.titles[String(chNum)];
+
+  const cfg = getGhConfig();
+  if (cfg.token) {
+    try {
+      await ghPutFile(cfg, "data/chapters.json", utf8ToBase64(JSON.stringify(chaptersDb, null, 2)), `Remove chapter ${chNum} for manga #${mangaId}`);
+      showToast(`چپتر ${chNum} از گیت‌هاب حذف شد`);
+    } catch (e) {
+      showToast("خطا در بروزرسانی گیت‌هاب");
+    }
+  } else {
+    showToast("از لیست محلی حذف شد (برای ذخیره بدون توکن، دکمه دانلود chapters.json را بزن)");
+  }
+  renderExistingChapters();
+}
+
+/* ---------- Boot ---------- */
+document.addEventListener("DOMContentLoaded", async () => {
+  initDatabase();
+  loadSavedGhConfig();
+  await loadChaptersRegistry(false);
+  populateMangaSelect();
+
+  const dz = document.getElementById("drop-zone");
+  if (dz) {
+    dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("is-drag"); });
+    dz.addEventListener("dragleave", () => dz.classList.remove("is-drag"));
+    dz.addEventListener("drop", e => {
+      e.preventDefault();
+      dz.classList.remove("is-drag");
+      handleFilesSelected(e.dataTransfer.files);
+    });
+  }
+});
