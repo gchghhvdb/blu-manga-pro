@@ -14,6 +14,32 @@ const defaultReadingPages = [
 
 const initialMangaList = [
   {
+    "id": 201,
+    "type": "manhwa",
+    "cover": "legend-of-the-northern-blade.webp",
+    "titleFa": "افسانه تیغه شمالی",
+    "titleEn": "legend of the northern blade",
+    "jpTitle": "북검전기",
+    "author": "Woogack و Hae-Min",
+    "magazine": "بلو مانگا",
+    "year": 2014,
+    "status": "پایان یافته",
+    "rating": 9,
+    "chaptersCount": 1,
+    "mainGenre": "اکشن و رزمی",
+    "genres": [
+      "اکشن و رزمی"
+    ],
+    "synopsis": "فرقه‌ی «بهشت شمالی» سال‌ها سد دفاعی دنیای رزمی در برابر گروه «شب خاموش» بود. اما رهبرش، جین کوان‌هو، به خیانت متهم می‌شود، جانش را می‌گیرد و فرقه فرو می‌پاشد. پسرش جین مو‌وون تنها می‌ماند، پنهانی و به‌تنهایی هنرهای سایه را تمرین می‌کند و سال‌ها بعد برمی‌گردد تا حقیقت را روشن کند.",
+    "quote": "«آغاز یک ماجراجویی تازه...»",
+    "samplePages": [
+      "panel_1_1.jpg",
+      "panel_1_2.jpg",
+      "panel_1_3.jpg"
+    ],
+    "comments": []
+  },
+  {
     "id": 0,
     "cover": "446996.jpg",
     "titleFa": "مرد اره‌ای",
