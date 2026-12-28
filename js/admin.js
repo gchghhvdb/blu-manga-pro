@@ -547,6 +547,10 @@ async function uploadChapterToGithub() {
     if (!chaptersDb[idKey].titles) chaptersDb[idKey].titles = {};
     if (!chaptersDb[idKey].chapters) chaptersDb[idKey].chapters = {};
     if (chTitle) chaptersDb[idKey].titles[chNum] = chTitle;
+    if (!chaptersDb[idKey].dates) chaptersDb[idKey].dates = {};
+    const nowTs = Date.now();
+    chaptersDb[idKey].dates[chNum] = nowTs;
+    chaptersDb[idKey].updatedAt = nowTs;
     chaptersDb[idKey].chapters[chNum] = uploadedPaths;
 
     const jsonBlobSha = await ghCreateBlob(cfg, utf8ToBase64(JSON.stringify(chaptersDb, null, 2)));
@@ -804,6 +808,10 @@ async function uploadBatchChaptersToGithub() {
       }
       await Promise.all(Array.from({ length: Math.min(3, pageFiles.length) }, () => worker()));
 
+      if (!chaptersDb[idKey].dates) chaptersDb[idKey].dates = {};
+      const nowBatchTs = Date.now();
+      chaptersDb[idKey].dates[chNum] = nowBatchTs;
+      chaptersDb[idKey].updatedAt = nowBatchTs;
       chaptersDb[idKey].chapters[chNum] = chPaths;
       uploadedChNums.push(chNum);
     }

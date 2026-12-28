@@ -239,23 +239,97 @@ function renderRankedRail() {
     </article>`).join("");
 }
 
-/* ---------- 4. Latest Updates Feed ---------- */
-function renderLatestUpdates() {
+/* ---------- 4. Latest Updates Feed (100% Real from data/chapters.json) ---------- */
+function formatRelativeFa(ts) {
+  if (!ts) return "به‌تازگی";
+  const diffSec = Math.max(0, Math.floor((Date.now() - Number(ts)) / 1000));
+  if (diffSec < 60) return "لحظاتی پیش";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins} دقیقه پیش`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} ساعت پیش`;
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return "دیروز";
+  if (days < 30) return `${days} روز پیش`;
+  const months = Math.floor(days / 30);
+  return `${months} ماه پیش`;
+}
+
+async function renderLatestUpdates() {
   const box = document.getElementById("latest-grid");
   if (!box) return;
-  const times = ["۲ ساعت پیش", "۵ ساعت پیش", "امروز", "دیروز", "۲ روز پیش", "۳ روز پیش"];
-  box.innerHTML = mangaDatabase.slice(0, 6).map((m, i) => `
+
+  let chData = {};
+  try {
+    const res = await fetch("data/chapters.json?t=" + Date.now(), { cache: "no-store" });
+    if (res.ok) chData = (await res.json()) || {};
+  } catch (e) {}
+
+  const entries = [];
+  Object.entries(chData).forEach(([idStr, cfg]) => {
+    const m = mangaDatabase.find(x => String(x.id) === String(idStr));
+    if (!m || !cfg || !cfg.chapters) return;
+    const chKeys = Object.keys(cfg.chapters).filter(k => {
+      const v = cfg.chapters[k];
+      return Array.isArray(v) ? v.length > 0 : Number(v) > 0;
+    });
+    if (!chKeys.length) return;
+
+    // Detect if this work has real uploaded chapters (under chapters/...) vs old sample panels
+    const hasRealUpload = chKeys.some(k => {
+      const v = cfg.chapters[k];
+      return !Array.isArray(v) || v.some(p => String(p).startsWith("chapters/"));
+    });
+
+    // Pick the newest chapter (by timestamp if available, else highest chapter number)
+    const dates = cfg.dates || {};
+    let latestKey = chKeys[0];
+    let latestTs = Number(dates[latestKey] || 0);
+    chKeys.forEach(k => {
+      const ts = Number(dates[k] || 0);
+      if (ts > latestTs || (ts === latestTs && Number(k) > Number(latestKey))) {
+        latestKey = k;
+        latestTs = ts;
+      }
+    });
+    const sortTs = Math.max(latestTs, Number(cfg.updatedAt || 0));
+    entries.push({
+      manga: m,
+      latestCh: latestKey,
+      totalCh: chKeys.length,
+      ts: sortTs,
+      hasRealUpload
+    });
+  });
+
+  // Sort: real uploads with newest timestamps first, then real uploads without timestamp, then samples
+  entries.sort((a, b) => {
+    if (a.hasRealUpload !== b.hasRealUpload) return a.hasRealUpload ? -1 : 1;
+    if (a.ts !== b.ts) return b.ts - a.ts;
+    return Number(b.latestCh) - Number(a.latestCh);
+  });
+
+  // If real uploads exist, show real uploads first (up to 8); otherwise show whatever is in chapters.json
+  const realOnly = entries.filter(e => e.hasRealUpload);
+  const shown = (realOnly.length ? realOnly : entries).slice(0, 8);
+
+  if (!shown.length) {
+    box.innerHTML = `<div style="grid-column:1/-1;padding:24px;text-align:center;color:var(--text-secondary);font-size:.86rem;">هنوز چپتری آپلود نشده است.</div>`;
+    return;
+  }
+
+  box.innerHTML = shown.map(({ manga: m, latestCh, totalCh, ts }) => `
     <article class="update-card" onclick="location.href='manga.html?id=${m.id}&tab=chapters'">
       <img src="${cv(m.cover)}" alt="${m.titleFa}" class="update-cover" loading="lazy" />
       <div style="min-width:0;flex:1;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <h3 style="font-size:.9rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.titleFa}</h3>
-          <span style="font-size:.7rem;color:var(--text-secondary);flex:none;">${times[i % times.length]}</span>
+          <span style="font-size:.7rem;color:var(--text-secondary);flex:none;">${formatRelativeFa(ts)}</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
-          <span class="pill pill-accent" style="font-size:.68rem;padding:2px 8px;">چپتر ${m.chaptersCount || 1}</span>
-          <span class="pill" style="font-size:.68rem;padding:2px 8px;">${m.mainGenre}</span>
-          <span class="pill pill-gold" style="font-size:.68rem;padding:2px 8px;">★ ${m.rating}</span>
+          <span class="pill pill-accent" style="font-size:.68rem;padding:2px 8px;">چپتر ${latestCh}</span>
+          ${workTypePillHtml(m)}
+          <span class="pill" style="font-size:.68rem;padding:2px 8px;">${totalCh} چپتر موجود</span>
         </div>
         <p style="font-size:.74rem;color:var(--text-secondary);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.author}</p>
       </div>
