@@ -1030,6 +1030,66 @@ function refreshAllMangaSelectors() {
   renderManageMangaList();
 }
 
+
+function loadUrlImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src + (src.includes("?") ? "&" : "?") + "t=" + Date.now();
+  });
+}
+
+async function composeCoverWallStrip(imgs) {
+  const colW = 150;
+  const tileH = 225;
+  const gap = 12;
+  const count = 5;
+  const totalH = (tileH + gap) * count; // 1185px — exact match with css/style.css .lb-strip
+  const canvas = document.createElement("canvas");
+  canvas.width = colW;
+  canvas.height = totalH;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, colW, totalH);
+  for (let i = 0; i < count; i++) {
+    const im = imgs[i % imgs.length];
+    drawRoundedImage(ctx, im, 0, i * (tileH + gap), colW, tileH, 12);
+  }
+  const webp = canvas.toDataURL("image/webp", 0.72);
+  if (webp.startsWith("data:image/webp")) return webp.split(",")[1];
+  return canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
+}
+
+async function rebuildHomeWallBlobs(cfg, updatedList, newCoverFile) {
+  const loaded = [];
+  if (newCoverFile) {
+    try { loaded.push(await loadImageObj(newCoverFile)); } catch (e) {}
+  }
+  // Load up to 9 additional covers from the catalog (newest first)
+  for (const m of updatedList) {
+    if (loaded.length >= 10) break;
+    if (newCoverFile && m === updatedList[0]) continue;
+    try {
+      loaded.push(await loadUrlImage(thumbUrl(m.cover)));
+    } catch (e) {
+      try { loaded.push(await loadUrlImage(cv(m.cover))); } catch (e2) {}
+    }
+  }
+  if (loaded.length < 2) return [];
+  const stripA = await composeCoverWallStrip(loaded.slice(0, 5));
+  const rest = loaded.slice(5, 10);
+  const stripB = await composeCoverWallStrip(rest.length >= 2 ? rest : loaded.slice().reverse());
+  const [shaA, shaB] = await Promise.all([
+    ghCreateBlob(cfg, stripA),
+    ghCreateBlob(cfg, stripB)
+  ]);
+  return [
+    { path: "assets/thumbs/wall-a.webp", sha: shaA },
+    { path: "assets/thumbs/wall-b.webp", sha: shaB }
+  ];
+}
+
 async function addNewMangaToGithub() {
   const cfg = getGhConfig();
   if (!cfg.token) {
@@ -1094,7 +1154,12 @@ async function addNewMangaToGithub() {
     };
 
     const updatedList = [newItem, ...mangaDatabase];
-    setMgProgress(true, "در حال ثبت در js/data.js روی گیت‌هاب...", 82);
+    setMgProgress(true, "در حال افزودن کاور به دیوار پس‌زمینه صفحه اصلی...", 72);
+    try {
+      const wallBlobs = await rebuildHomeWallBlobs(cfg, updatedList, newMangaCoverFile);
+      wallBlobs.forEach(b => filesToCommit.push(b));
+    } catch (e) {}
+    setMgProgress(true, "در حال ثبت در js/data.js روی گیت‌هاب...", 86);
     const dataJsSha = await ghCreateBlob(cfg, utf8ToBase64(serializeDataJs(updatedList)));
     filesToCommit.push({ path: "js/data.js", sha: dataJsSha });
 

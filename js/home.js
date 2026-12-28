@@ -466,7 +466,12 @@ function saveCustomManga() {
 /* ---------- Boot ---------- */
 document.addEventListener("DOMContentLoaded", () => {
   initDatabase();
-  featuredList = [...mangaDatabase].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 5);
+  const shuffled = [...mangaDatabase];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  featuredList = shuffled.slice(0, Math.min(6, shuffled.length));
   featuredList.forEach(m => { const pre = new Image(); pre.src = cv(m.cover); });
   buildHeroBackdropWall();
   renderHero();
