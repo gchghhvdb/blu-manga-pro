@@ -28,23 +28,44 @@ const WEEK_DAYS = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه"
 let featuredList = [];
 let heroIdx = 0;
 let heroTimer = null;
-let heroPaused = false;
+let heroTransitionToken = 0;
 let activeGenre = "all";
 let bookmarkOnly = false;
 let archiveView = "grid";
 let activeDay = (new Date().getDay() + 1) % 7;
 
-/* ---------- 1. Cinema Hero (Pause-Capable, Swipeable, Hover-Gated 3D Tilt) ---------- */
-function renderHero() {
-  if (!featuredList.length) return;
-  const m = featuredList[heroIdx % featuredList.length];
-  const bg = document.getElementById("hero-backdrop");
-  if (bg) bg.style.backgroundImage = `url('${thumbUrl(m.cover)}')`;
-  const jp = document.getElementById("hero-jp-mark");
-  if (jp) jp.textContent = m.jpTitle || "";
+/* ---------- 1. Cinema Hero (Silky Crossfade + Glide, Swipeable, Hover-Gated 3D Tilt) ---------- */
+function decodeHeroCover(src, timeoutMs = 360) {
+  return new Promise(resolve => {
+    const img = new Image();
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    const t = setTimeout(finish, timeoutMs);
+    img.onload = () => {
+      if (typeof img.decode === "function") {
+        img.decode().catch(() => {}).finally(() => { clearTimeout(t); finish(); });
+      } else {
+        clearTimeout(t);
+        finish();
+      }
+    };
+    img.onerror = () => { clearTimeout(t); finish(); };
+    img.src = src;
+  });
+}
 
+function toggleHeroBookmark(id, btn) {
+  toggleBookmark(id);
+  const isSaved = bookmarkedIds.includes(id);
+  if (btn) {
+    btn.setAttribute("aria-label", isSaved ? "حذف از لیست من" : "افزودن به لیست من");
+    btn.innerHTML = `<i class="${isSaved ? "fa-solid" : "fa-regular"} fa-bookmark" style="color:${isSaved ? "#60a5fa" : "inherit"}" aria-hidden="true"></i>`;
+  }
+}
+
+function buildHeroMarkup(m) {
   const isSaved = bookmarkedIds.includes(m.id);
-  document.getElementById("hero-content").innerHTML = `
+  return `
     <div class="hero-info">
       <div class="hero-meta-row">
         <span class="pill pill-accent">پیشنهاد ویژه</span>
@@ -63,7 +84,7 @@ function renderHero() {
           <span>شروع مطالعه</span>
         </a>
         <a href="manga.html?id=${m.id}&tab=info" class="btn-secondary">جزئیات اثر</a>
-        <button type="button" onclick="toggleBookmark(${m.id});renderHero()" class="icon-square" aria-label="${isSaved ? "حذف از لیست من" : "افزودن به لیست من"}">
+        <button type="button" onclick="toggleHeroBookmark(${m.id}, this)" class="icon-square" aria-label="${isSaved ? "حذف از لیست من" : "افزودن به لیست من"}">
           <i class="${isSaved ? "fa-solid" : "fa-regular"} fa-bookmark" style="color:${isSaved ? "#60a5fa" : "inherit"}" aria-hidden="true"></i>
         </button>
       </div>
@@ -71,13 +92,14 @@ function renderHero() {
     <div class="hero-poster-col">
       <div class="hero-aura" aria-hidden="true"></div>
       <div id="hero-poster-card" class="hero-poster" onclick="location.href='manga.html?id=${m.id}&tab=info'">
-        <img src="${cv(m.cover)}" alt="${m.titleFa}" />
+        <img src="${cv(m.cover)}" alt="${m.titleFa}" decoding="async" />
         <div class="foil" aria-hidden="true"></div>
         <div class="glare" aria-hidden="true"></div>
       </div>
     </div>`;
+}
 
-  // Hover-gated 3D tilt on desktop pointer only (ui-animation rule)
+function bindHeroPosterTilt() {
   const poster = document.getElementById("hero-poster-card");
   if (poster && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
     poster.addEventListener("pointermove", e => {
@@ -88,37 +110,87 @@ function renderHero() {
     });
     poster.addEventListener("pointerleave", () => { poster.style.transform = ""; });
   }
+}
 
+function renderHeroDots() {
   const dots = document.getElementById("hero-dots");
+  if (!dots) return;
   dots.innerHTML = featuredList.map((item, i) => `
     <button type="button" onclick="setHeroSlide(${i})" class="hero-dot ${i === heroIdx ? "is-active" : ""}" role="tab" aria-selected="${i === heroIdx}" aria-label="اسلاید ${i + 1}: ${item.titleFa}"></button>
   `).join("");
-  restartHeroTimer();
+}
+
+function renderHero(opts = {}) {
+  if (!featuredList.length) return;
+  const { animate = false, dir = 1 } = opts;
+  const m = featuredList[heroIdx % featuredList.length];
+  const content = document.getElementById("hero-content");
+  const bg = document.getElementById("hero-backdrop");
+  const jp = document.getElementById("hero-jp-mark");
+  if (!content) return;
+
+  const token = ++heroTransitionToken;
+
+  const applySlide = () => {
+    if (bg) bg.style.backgroundImage = `url('${thumbUrl(m.cover)}')`;
+    if (jp) jp.textContent = m.jpTitle || "";
+    content.innerHTML = buildHeroMarkup(m);
+    bindHeroPosterTilt();
+    renderHeroDots();
+    restartHeroTimer();
+  };
+
+  if (!animate || !content.children.length) {
+    content.classList.remove("is-exiting", "is-entering");
+    applySlide();
+    return;
+  }
+
+  // Directional RTL glide: forward slides exit right (+22px) and enter from left (-22px)
+  const exitX = dir >= 0 ? "22px" : "-22px";
+  const enterX = dir >= 0 ? "-22px" : "22px";
+  content.style.setProperty("--hero-exit-x", exitX);
+  content.style.setProperty("--hero-enter-x", enterX);
+
+  content.classList.remove("is-entering");
+  content.classList.add("is-exiting");
+  if (jp) jp.style.opacity = "0";
+
+  const waitExit = new Promise(r => setTimeout(r, 240));
+  const waitDecode = decodeHeroCover(cv(m.cover), 360);
+
+  Promise.all([waitExit, waitDecode]).then(() => {
+    if (token !== heroTransitionToken) return;
+    content.classList.remove("is-exiting");
+    content.classList.add("is-entering");
+    applySlide();
+    void content.offsetWidth;
+    requestAnimationFrame(() => {
+      if (token !== heroTransitionToken) return;
+      content.classList.remove("is-entering");
+      if (jp) jp.style.opacity = "";
+    });
+  });
 }
 
 function restartHeroTimer() {
   clearInterval(heroTimer);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduced || heroPaused) return;
+  if (reduced) return;
   heroTimer = setInterval(() => { if (!document.hidden) changeHeroSlide(1); }, 7000);
 }
 
-function toggleHeroPause() {
-  heroPaused = !heroPaused;
-  const stage = document.getElementById("hero-stage");
-  const btn = document.getElementById("hero-pause-btn");
-  if (stage) stage.classList.toggle("hero-paused", heroPaused);
-  if (btn) btn.innerHTML = heroPaused ? '<i class="fa-solid fa-play" aria-hidden="true"></i>' : '<i class="fa-solid fa-pause" aria-hidden="true"></i>';
-  restartHeroTimer();
+function changeHeroSlide(dir) {
+  if (!featuredList.length) return;
+  heroIdx = (heroIdx + dir + featuredList.length) % featuredList.length;
+  renderHero({ animate: true, dir });
 }
 
-function changeHeroSlide(dir) {
-  heroIdx = (heroIdx + dir + featuredList.length) % featuredList.length;
-  renderHero();
-}
 function setHeroSlide(i) {
+  if (!featuredList.length || i === heroIdx) return;
+  const dir = i > heroIdx ? 1 : -1;
   heroIdx = i;
-  renderHero();
+  renderHero({ animate: true, dir });
 }
 
 /* ---------- 2. Continue Reading Shelf ---------- */
@@ -390,6 +462,7 @@ function saveCustomManga() {
 document.addEventListener("DOMContentLoaded", () => {
   initDatabase();
   featuredList = [...mangaDatabase].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 5);
+  featuredList.forEach(m => { const pre = new Image(); pre.src = cv(m.cover); });
   buildHeroBackdropWall();
   renderHero();
   renderContinueReading();
