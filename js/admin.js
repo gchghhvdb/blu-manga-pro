@@ -192,6 +192,110 @@ function clearSelectedPages() {
   renderSelectedPages();
 }
 
+
+/* ---------- Archive & PDF Extraction (ZIP / CBZ / PDF) ---------- */
+function ensurePdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    s.onload = () => {
+      if (window.pdfjsLib) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+          "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        resolve(window.pdfjsLib);
+      } else {
+        reject(new Error("بارگذاری مبدل PDF ناموفق بود"));
+      }
+    };
+    s.onerror = () => reject(new Error("عدم دسترسی به مبدل PDF (اینترنت را چک کن)"));
+    document.head.appendChild(s);
+  });
+}
+
+async function extractZipOrCbz(file) {
+  if (typeof JSZip === "undefined") {
+    throw new Error("کتابخانه استخراج ZIP هنوز لود نشده؛ یک لحظه بعد دوباره امتحان کن");
+  }
+  setProgress(true, `در حال باز کردن فایل ${file.name}...`, 12);
+  const zip = await JSZip.loadAsync(file);
+  const imgExts = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
+  const entries = [];
+  zip.forEach((relPath, entry) => {
+    if (!entry.dir && !relPath.startsWith("__MACOSX") && imgExts.test(relPath)) {
+      entries.push({ name: relPath, entry });
+    }
+  });
+  entries.sort(naturalCompare);
+  if (!entries.length) throw new Error("هیچ تصویر صفحه‌ای داخل این فایل زیپ پیدا نشد");
+
+  let added = 0;
+  for (let i = 0; i < entries.length; i++) {
+    setProgress(true, `استخراج صفحه ${i + 1} از ${entries.length}...`, ((i + 1) / entries.length) * 100);
+    const blob = await entries[i].entry.async("blob");
+    const ext = (entries[i].name.split(".").pop() || "jpg").toLowerCase();
+    const mime = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+    const typedFile = new File([blob], entries[i].name.split("/").pop(), { type: mime });
+    selectedPages.push({ file: typedFile, url: URL.createObjectURL(typedFile), name: typedFile.name });
+    added++;
+  }
+  return added;
+}
+
+async function extractPdfPages(file) {
+  setProgress(true, "در حال آماده‌سازی مبدل PDF...", 8);
+  const pdfjs = await ensurePdfJs();
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjs.getDocument({ data: buf }).promise;
+  const total = pdf.numPages;
+  if (!total) throw new Error("این فایل PDF هیچ صفحه‌ای ندارد");
+
+  for (let p = 1; p <= total; p++) {
+    setProgress(true, `استخراج صفحه ${p} از ${total} از PDF...`, (p / total) * 100);
+    const page = await pdf.getPage(p);
+    const baseVp = page.getViewport({ scale: 1 });
+    const scale = Math.min(2, Math.max(1.25, 1300 / baseVp.width));
+    const vp = page.getViewport({ scale });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(vp.width);
+    canvas.height = Math.round(vp.height);
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+    const blob = await new Promise(res => canvas.toBlob(res, "image/webp", 0.84) || canvas.toBlob(res, "image/jpeg", 0.88));
+    const pageFile = new File([blob], `page_${String(p).padStart(3, "0")}.webp`, { type: blob.type || "image/webp" });
+    selectedPages.push({ file: pageFile, url: URL.createObjectURL(pageFile), name: pageFile.name });
+  }
+  return total;
+}
+
+async function handleArchiveSelected(fileList) {
+  if (!fileList || !fileList.length) return;
+  const file = fileList[0];
+  const inp = document.getElementById("archive-input");
+  if (inp) inp.value = "";
+
+  const lower = (file.name || "").toLowerCase();
+  try {
+    let count = 0;
+    if (lower.endsWith(".pdf") || file.type === "application/pdf") {
+      count = await extractPdfPages(file);
+    } else if (lower.endsWith(".zip") || lower.endsWith(".cbz") || file.type.includes("zip")) {
+      count = await extractZipOrCbz(file);
+    } else if (file.type.startsWith("image/")) {
+      handleFilesSelected([file]);
+      return;
+    } else {
+      showToast("فرمت پشتیبانی‌شده: ZIP ،CBZ یا PDF (فایل RAR اول باید به ZIP تبدیل شود)");
+      return;
+    }
+    renderSelectedPages();
+    setProgress(false);
+    showToast(`${count} صفحه با موفقیت از فایل استخراج و مرتب شد!`);
+  } catch (err) {
+    setProgress(false);
+    showToast(err.message || "خطا در باز کردن فایل چپتر");
+  }
+}
+
 /* ---------- Image WebP Compression & Base64 ---------- */
 function fileToBase64(file, convertWebp) {
   return new Promise((resolve, reject) => {
@@ -489,7 +593,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     dz.addEventListener("drop", e => {
       e.preventDefault();
       dz.classList.remove("is-drag");
-      handleFilesSelected(e.dataTransfer.files);
+      const files = Array.from(e.dataTransfer.files || []);
+      const arch = files.find(f => /\.(zip|cbz|pdf)$/i.test(f.name));
+      if (arch) handleArchiveSelected([arch]);
+      else handleFilesSelected(files);
     });
   }
 });
