@@ -24,30 +24,7 @@
   "1": {
     "slug": "one-piece",
     "titles": {},
-    "chapters": {
-      "1203": [
-        "chapters/one-piece/1203/001.webp",
-        "chapters/one-piece/1203/002.webp",
-        "chapters/one-piece/1203/003.webp",
-        "chapters/one-piece/1203/004.webp",
-        "chapters/one-piece/1203/005.webp",
-        "chapters/one-piece/1203/006.webp",
-        "chapters/one-piece/1203/007.webp",
-        "chapters/one-piece/1203/008.webp",
-        "chapters/one-piece/1203/009.webp",
-        "chapters/one-piece/1203/010.webp",
-        "chapters/one-piece/1203/011.webp",
-        "chapters/one-piece/1203/012.webp",
-        "chapters/one-piece/1203/013.webp",
-        "chapters/one-piece/1203/014.webp",
-        "chapters/one-piece/1203/015.webp",
-        "chapters/one-piece/1203/016.webp",
-        "chapters/one-piece/1203/017.webp",
-        "chapters/one-piece/1203/018.webp",
-        "chapters/one-piece/1203/019.webp",
-        "chapters/one-piece/1203/020.webp"
-      ]
-    }
+    "chapters": {}
   },
   "6": {
     "slug": "vagabond",
