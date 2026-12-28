@@ -322,6 +322,16 @@ function fileToBase64(file, convertWebp) {
         h = Math.round(h * (maxW / w));
         w = maxW;
       }
+      if (h > 10000) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+          resolve({ base64: String(reader.result || "").split(",")[1], ext });
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+        return;
+      }
       const canvas = document.createElement("canvas");
       canvas.width = w;
       canvas.height = h;
@@ -1061,8 +1071,10 @@ async function addNewMangaToGithub() {
     }
 
     const genre = document.getElementById("new-mg-genre").value;
+    const workTypeVal = document.getElementById("new-mg-type")?.value || "manga";
     const newItem = {
       id: nextId,
+      type: workTypeVal,
       cover: coverFileName,
       titleFa,
       titleEn,
@@ -1127,7 +1139,7 @@ function renderManageMangaList() {
         <img src="${cv(m.cover)}" alt="${m.titleFa}" style="width:36px;height:52px;object-fit:cover;border-radius:6px;flex:none;" loading="lazy" />
         <div style="min-width:0;">
           <div style="font-weight:800;font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.titleFa}</div>
-          <div style="font-size:.72rem;color:var(--text-secondary);" dir="ltr">${m.titleEn} · ★ ${m.rating}</div>
+          <div style="font-size:.72rem;color:var(--text-secondary);">${workTypeLabel(m)} · ${m.titleEn} · ★ ${m.rating}</div>
         </div>
       </div>
       <div style="display:flex;gap:6px;flex:none;">

@@ -19,6 +19,26 @@ function thumbUrl(f) {
   return "assets/thumbs/" + base + ".webp";
 }
 
+
+function workType(m) {
+  const t = String((m && m.type) || "manga").toLowerCase();
+  if (t === "manhwa" || t === "manhua") return t;
+  return "manga";
+}
+function workTypeLabel(m) {
+  const t = workType(m);
+  return t === "manhwa" ? "مانهوا" : t === "manhua" ? "مانها" : "مانگا";
+}
+function workTypeFullLabel(m) {
+  const t = workType(m);
+  return t === "manhwa" ? "مانهوا کره‌ای" : t === "manhua" ? "مانها چینی" : "مانگا ژاپنی";
+}
+function workTypePillHtml(m) {
+  const t = workType(m);
+  const cls = t === "manhwa" ? "pill-manhwa" : t === "manhua" ? "pill-manhua" : "pill-brand";
+  return `<span class="pill ${cls}">${workTypeLabel(m)}</span>`;
+}
+
 function initDatabase() {
   const base = JSON.parse(JSON.stringify(initialMangaList || []));
   try {

@@ -71,6 +71,7 @@ function buildHeroMarkup(m) {
         <span class="pill pill-accent">پیشنهاد ویژه</span>
         <span class="pill pill-gold">★ ${m.rating}</span>
         <span class="pill">${m.year}</span>
+        ${workTypePillHtml(m)}
         <span class="pill pill-brand">${m.mainGenre}</span>
       </div>
       <div>
@@ -229,6 +230,7 @@ function renderRankedRail() {
       <div class="poster-frame">
         <img src="${cv(m.cover)}" alt="${m.titleFa}" loading="lazy" decoding="async" />
         <div class="poster-fade"></div>
+        ${workType(m) !== "manga" ? `<span class="card-type-badge is-${workType(m)}">${workTypeLabel(m)}</span>` : ""}
         <span class="card-badge-top">★ ${m.rating}</span>
         <span class="rank-num">${String(i + 1).padStart(2, "0")}</span>
       </div>
@@ -326,10 +328,12 @@ function renderArchive() {
   const sub = document.getElementById("archive-count-sub");
   if (!grid) return;
 
+  const typeVal = document.getElementById("type-select")?.value || "all";
   const statusVal = document.getElementById("status-select")?.value || "all";
   const sortVal = document.getElementById("sort-select")?.value || "rating";
 
   let list = mangaDatabase.filter(m => {
+    if (typeVal !== "all" && workType(m) !== typeVal) return false;
     if (bookmarkOnly && !bookmarkedIds.includes(m.id)) return false;
     if (!bookmarkOnly && activeGenre !== "all" && m.mainGenre !== activeGenre && !(m.genres || []).includes(activeGenre)) return false;
     if (statusVal === "ongoing" && !(m.status || "").includes("در حال")) return false;
@@ -375,7 +379,8 @@ function renderArchive() {
         <div class="poster-frame">
           <img src="${cv(m.cover)}" alt="${m.titleFa}" loading="lazy" decoding="async" />
           <div class="poster-fade"></div>
-          <span class="card-badge-top">★ ${m.rating}</span>
+          ${workType(m) !== "manga" ? `<span class="card-type-badge is-${workType(m)}">${workTypeLabel(m)}</span>` : ""}
+        <span class="card-badge-top">★ ${m.rating}</span>
           <button type="button" onclick="toggleBookmark(${m.id}, event)" class="card-bm-btn ${saved ? "is-saved" : ""}" aria-label="${saved ? "حذف از لیست" : "افزودن به لیست"}">
             <i class="${saved ? "fa-solid" : "fa-regular"} fa-bookmark" aria-hidden="true"></i>
           </button>

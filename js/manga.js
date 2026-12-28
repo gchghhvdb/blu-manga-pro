@@ -409,6 +409,12 @@ function openProReaderWithPages(manga, label, pages, startPage) {
   crIdx = startPage || 0;
   crBuilt = false;
   prHudHidden = false;
+  // Auto-switch to seamless vertical webtoon scroll for Manhwa / Manhua
+  if (workType(manga) === "manhwa" || workType(manga) === "manhua") {
+    crMode = "scroll";
+  } else {
+    crMode = localStorage.getItem("crMode") || "page";
+  }
   const o = ensureProReader();
   o.classList.remove("pro-reader-hud-hidden");
   o.style.display = "flex";
@@ -524,6 +530,12 @@ document.addEventListener("DOMContentLoaded", () => {
     .catch(() => {});
   document.getElementById("d-cover").src = cv(currentManga.cover);
   document.getElementById("d-cover").alt = currentManga.titleFa;
+  const dTypeEl = document.getElementById("d-type");
+  if (dTypeEl) {
+    const t = workType(currentManga);
+    dTypeEl.textContent = workTypeFullLabel(currentManga);
+    dTypeEl.className = "pill " + (t === "manhwa" ? "pill-manhwa" : t === "manhua" ? "pill-manhua" : "pill-brand");
+  }
   document.getElementById("d-status").textContent = currentManga.status || "";
   document.getElementById("d-year").textContent = String(currentManga.year || "");
   document.getElementById("d-rating").textContent = `★ ${currentManga.rating}`;
