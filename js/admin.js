@@ -116,6 +116,8 @@ function onMangaChange() {
   const existingNums = entry && entry.chapters ? Object.keys(entry.chapters).map(Number).filter(n => !isNaN(n)) : [];
   const nextNum = existingNums.length ? Math.max(...existingNums) + 1 : 1;
   document.getElementById("adm-ch-num").value = nextNum;
+  const bStart = document.getElementById("batch-start-num");
+  if (bStart) bStart.value = nextNum;
 
   updateTargetPathPreview();
   renderExistingChapters();
@@ -577,6 +579,268 @@ async function uploadChapterToGithub() {
   } catch (err) {
     setProgress(true, err.message || "خطا در آپلود روی گیت‌هاب", 0);
     showToast("آپلود متوقف شد؛ پیام خطا را ببین");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+
+/* ---------- Batch Multi-Chapter Upload (10+ ZIP/CBZ/PDF Chapters in 1 Single Atomic Commit) ---------- */
+let batchQueue = []; // [{ file, chNum }]
+
+function handleBatchFilesSelected(fileList) {
+  if (!fileList || !fileList.length) return;
+  const files = Array.from(fileList)
+    .filter(f => /\.(zip|cbz|pdf)$/i.test(f.name) || f.type === "application/pdf" || f.type.includes("zip"))
+    .sort(naturalCompare);
+  document.getElementById("batch-files-input").value = "";
+  if (!files.length) {
+    showToast("فقط فایل‌های ZIP، CBZ یا PDF پشتیبانی می‌شوند");
+    return;
+  }
+  const startNum = Number(document.getElementById("batch-start-num")?.value) || 1;
+  const baseOffset = batchQueue.length;
+  files.forEach((file, i) => {
+    batchQueue.push({ file, chNum: String(startNum + baseOffset + i) });
+  });
+  renderBatchQueue();
+  showToast(`${files.length} فایل چپتر به صف آپلود گروهی اضافه شد`);
+}
+
+function renumberBatchSequential() {
+  const start = Number(document.getElementById("batch-start-num")?.value);
+  const base = isNaN(start) ? 1 : start;
+  batchQueue.forEach((item, i) => { item.chNum = String(base + i); });
+  renderBatchQueue();
+}
+
+function detectBatchNumbersFromNames() {
+  let matched = 0;
+  batchQueue.forEach((item, i) => {
+    const m = item.file.name.match(/(\d+(?:\.\d+)?)/);
+    if (m) { item.chNum = m[1]; matched++; }
+  });
+  renderBatchQueue();
+  showToast(matched ? `شماره ${matched} چپتر از نام فایل تشخیص داده شد` : "عددی در نام فایل‌ها پیدا نشد");
+}
+
+function updateBatchChNum(idx, val) {
+  if (batchQueue[idx]) batchQueue[idx].chNum = String(val || "").trim();
+}
+
+function moveBatchItem(idx, delta) {
+  const t = idx + delta;
+  if (t < 0 || t >= batchQueue.length) return;
+  const tmp = batchQueue[idx];
+  batchQueue[idx] = batchQueue[t];
+  batchQueue[t] = tmp;
+  renderBatchQueue();
+}
+
+function removeBatchItem(idx) {
+  batchQueue.splice(idx, 1);
+  renderBatchQueue();
+}
+
+function clearBatchQueue() {
+  batchQueue = [];
+  renderBatchQueue();
+}
+
+function renderBatchQueue() {
+  const listEl = document.getElementById("batch-queue-list");
+  const badge = document.getElementById("batch-count-badge");
+  const toolbar = document.getElementById("batch-toolbar");
+  const btn = document.getElementById("btn-upload-batch");
+  const btnLbl = document.getElementById("btn-upload-batch-lbl");
+  if (!listEl) return;
+
+  badge.textContent = `${batchQueue.length} فایل`;
+  toolbar.style.display = batchQueue.length ? "flex" : "none";
+  btn.style.display = batchQueue.length ? "inline-flex" : "none";
+  if (btnLbl) btnLbl.textContent = `آپلود یکجای همه ${batchQueue.length} چپتر روی گیت‌هاب (فقط ۱ بیلد)`;
+
+  listEl.innerHTML = batchQueue.map((item, idx) => `
+    <div class="ch-list-item" style="gap:8px;">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+        <span style="font-size:.74rem;color:#c084fc;font-weight:800;flex:none;">چپتر</span>
+        <input type="number" step="0.5" value="${item.chNum}" onchange="updateBatchChNum(${idx}, this.value)" class="admin-input" style="width:74px;min-height:36px;padding:0 8px;text-align:center;flex:none;" />
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:.78rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" dir="ltr">${item.file.name}</div>
+          <div style="font-size:.68rem;color:var(--text-secondary);">${(item.file.size / (1024 * 1024)).toFixed(1)} MB</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:4px;flex:none;">
+        <button type="button" onclick="moveBatchItem(${idx}, -1)" class="btn-secondary" style="min-height:32px;padding:0 8px;font-size:.7rem;" ${idx === 0 ? "disabled style='opacity:.35'" : ""}>▲</button>
+        <button type="button" onclick="moveBatchItem(${idx}, 1)" class="btn-secondary" style="min-height:32px;padding:0 8px;font-size:.7rem;" ${idx === batchQueue.length - 1 ? "disabled style='opacity:.35'" : ""}>▼</button>
+        <button type="button" onclick="removeBatchItem(${idx})" class="btn-secondary" style="min-height:32px;padding:0 8px;font-size:.7rem;color:#fca5a5;">×</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function setBatchProgress(visible, text, pct) {
+  const box = document.getElementById("batch-progress-box");
+  if (!box) return;
+  box.classList.toggle("is-visible", visible);
+  if (text !== undefined) document.getElementById("batch-progress-text").textContent = text;
+  if (pct !== undefined) {
+    const p = Math.max(0, Math.min(100, Math.round(pct)));
+    document.getElementById("batch-progress-pct").textContent = `${p}%`;
+    document.getElementById("batch-progress-fill").style.width = `${p}%`;
+  }
+}
+
+async function extractChapterFileToFiles(file, onPageProgress) {
+  const lower = (file.name || "").toLowerCase();
+  const out = [];
+  if (lower.endsWith(".pdf") || file.type === "application/pdf") {
+    const pdfjs = await ensurePdfJs();
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjs.getDocument({ data: buf }).promise;
+    const total = pdf.numPages;
+    for (let p = 1; p <= total; p++) {
+      if (onPageProgress) onPageProgress(p, total);
+      const page = await pdf.getPage(p);
+      const baseVp = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, Math.max(1.25, 1300 / baseVp.width));
+      const vp = page.getViewport({ scale });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(vp.width);
+      canvas.height = Math.round(vp.height);
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+      const blob = await new Promise(res => canvas.toBlob(res, "image/webp", 0.82) || canvas.toBlob(res, "image/jpeg", 0.86));
+      out.push(new File([blob], `page_${String(p).padStart(3, "0")}.webp`, { type: blob.type || "image/webp" }));
+      canvas.width = 1; canvas.height = 1;
+    }
+    return out;
+  }
+
+  if (typeof JSZip === "undefined") throw new Error("کتابخانه ZIP هنوز بارگذاری نشده است");
+  const zip = await JSZip.loadAsync(file);
+  const imgExts = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
+  const entries = [];
+  zip.forEach((relPath, entry) => {
+    if (!entry.dir && !relPath.startsWith("__MACOSX") && imgExts.test(relPath)) {
+      entries.push({ name: relPath, entry });
+    }
+  });
+  entries.sort(naturalCompare);
+  for (let i = 0; i < entries.length; i++) {
+    if (onPageProgress) onPageProgress(i + 1, entries.length);
+    const blob = await entries[i].entry.async("blob");
+    const ext = (entries[i].name.split(".").pop() || "jpg").toLowerCase();
+    const mime = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+    out.push(new File([blob], entries[i].name.split("/").pop(), { type: mime }));
+  }
+  return out;
+}
+
+async function uploadBatchChaptersToGithub() {
+  const cfg = getGhConfig();
+  if (!cfg.token) {
+    document.getElementById("gh-settings-body").style.display = "flex";
+    showToast("اول در مرحله ۱ توکن گیت‌هاب رو وارد و ذخیره کن");
+    return;
+  }
+  if (!batchQueue.length) {
+    showToast("اول چند فایل چپتر انتخاب کن");
+    return;
+  }
+
+  const m = getSelectedManga();
+  const slug = slugifyManga(m);
+  const convertWebp = document.getElementById("opt-webp").checked;
+  const btn = document.getElementById("btn-upload-batch");
+  const doneBox = document.getElementById("batch-done-link");
+  btn.disabled = true;
+  doneBox.style.display = "none";
+
+  try {
+    setBatchProgress(true, "در حال دریافت آخرین نسخه chapters.json...", 2);
+    await loadChaptersRegistry(true);
+
+    const idKey = String(m.id);
+    if (!chaptersDb[idKey]) chaptersDb[idKey] = { slug, titles: {}, chapters: {} };
+    chaptersDb[idKey].slug = slug;
+    if (!chaptersDb[idKey].titles) chaptersDb[idKey].titles = {};
+    if (!chaptersDb[idKey].chapters) chaptersDb[idKey].chapters = {};
+
+    const allBlobItems = [];
+    const totalChapters = batchQueue.length;
+    const uploadedChNums = [];
+
+    for (let c = 0; c < totalChapters; c++) {
+      const item = batchQueue[c];
+      const chNum = String(item.chNum || (c + 1)).trim();
+      const basePct = 4 + (c / totalChapters) * 86;
+      const slicePct = 86 / totalChapters;
+
+      setBatchProgress(true, `چپتر ${chNum} (${c + 1} از ${totalChapters}): استخراج صفحات...`, basePct);
+      const pageFiles = await extractChapterFileToFiles(item.file, (p, tot) => {
+        setBatchProgress(true, `چپتر ${chNum} (${c + 1}/${totalChapters}): استخراج صفحه ${p} از ${tot}...`, basePct + (p / Math.max(1, tot)) * (slicePct * 0.35));
+      });
+      if (!pageFiles.length) continue;
+
+      const chPaths = new Array(pageFiles.length);
+      let donePages = 0;
+      let nextIdx = 0;
+      async function worker() {
+        while (nextIdx < pageFiles.length) {
+          const i = nextIdx++;
+          const pageNumStr = String(i + 1).padStart(3, "0");
+          const { base64, ext } = await fileToBase64(pageFiles[i], convertWebp);
+          const relPath = `chapters/${slug}/${chNum}/${pageNumStr}.${ext}`;
+          const sha = await ghCreateBlob(cfg, base64);
+          chPaths[i] = relPath;
+          allBlobItems.push({ path: relPath, sha });
+          donePages++;
+          setBatchProgress(
+            true,
+            `چپتر ${chNum} (${c + 1}/${totalChapters}): آپلود صفحه ${donePages} از ${pageFiles.length}...`,
+            basePct + slicePct * (0.35 + (donePages / pageFiles.length) * 0.65)
+          );
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(3, pageFiles.length) }, () => worker()));
+
+      chaptersDb[idKey].chapters[chNum] = chPaths;
+      uploadedChNums.push(chNum);
+    }
+
+    if (!uploadedChNums.length) throw new Error("هیچ صفحه‌ای در فایل‌های انتخاب‌شده پیدا نشد");
+
+    setBatchProgress(true, `ثبت نهایی همه ${uploadedChNums.length} چپتر در یک کامیت واحد...`, 95);
+    const jsonBlobSha = await ghCreateBlob(cfg, utf8ToBase64(JSON.stringify(chaptersDb, null, 2)));
+    allBlobItems.push({ path: "data/chapters.json", sha: jsonBlobSha });
+
+    await ghCommitMultipleFiles(
+      cfg,
+      allBlobItems,
+      `Batch add ${slug} chapters ${uploadedChNums[0]}-${uploadedChNums[uploadedChNums.length - 1]} (${uploadedChNums.length} chapters)`
+    );
+
+    const lastNum = Number(uploadedChNums[uploadedChNums.length - 1]);
+    if (!isNaN(lastNum)) {
+      document.getElementById("adm-ch-num").value = lastNum + 1;
+      document.getElementById("batch-start-num").value = lastNum + 1;
+      updateTargetPathPreview();
+    }
+
+    setBatchProgress(true, `همه ${uploadedChNums.length} چپتر با فقط ۱ بار بیلد منتشر شدند!`, 100);
+    showToast(`${uploadedChNums.length} چپتر یکجا روی گیت‌هاب ثبت شد!`);
+    clearBatchQueue();
+    renderExistingChapters();
+
+    doneBox.innerHTML = `
+      <a href="manga.html?id=${m.id}&tab=chapters" class="btn-secondary" style="width:100%;justify-content:center;border-color:rgba(34,197,94,.45);color:#86efac;">
+        <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i>
+        <span>مشاهده ${uploadedChNums.length} چپتر جدید در صفحه‌ی «${m.titleFa}»</span>
+      </a>`;
+    doneBox.style.display = "block";
+  } catch (err) {
+    setBatchProgress(true, err.message || "خطا در آپلود گروهی", 0);
+    showToast("آپلود گروهی متوقف شد؛ پیام خطا را ببین");
   } finally {
     btn.disabled = false;
   }
