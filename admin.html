@@ -1,50 +1,287 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>مدیریت چپترها | بلو مانگا پرو</title>
-  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" >
-  <link rel="stylesheet" href="css/style.css?v=5">
-</head>
-<body class="p-4 sm:p-8 max-w-2xl mx-auto space-y-6">
-  <div class="glass p-6 space-y-4">
-    <div class="flex items-center justify-between">
-      <h1 class="text-xl font-black text-white">سازنده فایل chapters.json (مستقل برای گیت‌هاب)</h1>
-      <a href="index.html" class="px-3 py-1.5 rounded-lg bg-navy-800 text-xs text-blue-200">بازگشت</a>
-    </div>
-    <p class="text-xs text-blue-200/80 leading-relaxed">بدون نیاز به آروان کلود یا هیچ سرور خارجی؛ نام فایل عکس‌های هر چپتر را وارد کنید و فایل <code>chapters.json</code> را دانلود کرده و در مخزن گیت‌هاب خود جایگزین کنید.</p>
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-      <div><label class="block text-blue-200 mb-1">شناسه مانگا (id در data.js)</label><input id="adm-id" type="number" value="0" class="w-full rounded-xl px-3 py-2 text-white border border-blue-400/25"></div>
-      <div><label class="block text-blue-200 mb-1">شماره چپتر</label><input id="adm-ch" type="number" value="2" class="w-full rounded-xl px-3 py-2 text-white border border-blue-400/25"></div>
-    </div>
-    <div class="text-xs">
-      <label class="block text-blue-200 mb-1">عنوان چپتر (اختیاری)</label>
-      <input id="adm-title" type="text" placeholder="مثلاً: نبرد اول" class="w-full rounded-xl px-3 py-2 text-white border border-blue-400/25">
-    </div>
-    <div class="text-xs">
-      <label class="block text-blue-200 mb-1">نام فایل صفحات (هر خط یک فایل یا لینک، مثلاً assets/panels/panel_1_1.jpg)</label>
-      <textarea id="adm-pages" rows="5" class="w-full rounded-xl p-3 text-white border border-blue-400/25" dir="ltr">assets/panels/panel_1_1.jpg
-assets/panels/panel_1_2.jpg
-assets/panels/panel_1_3.jpg</textarea>
-    </div>
-    <button onclick="addAndDownload()" class="btn-primary w-full py-3 rounded-xl text-xs font-bold text-white">افزودن چپتر و دانلود chapters.json</button>
-  </div>
-  <script>
-    let db = {};
-    fetch('data/chapters.json').then(r => r.ok ? r.json() : {}).then(j => { db = j || {}; }).catch(() => {});
-    function addAndDownload() {
-      const id = String(document.getElementById('adm-id').value.trim());
-      const ch = String(document.getElementById('adm-ch').value.trim());
-      const title = document.getElementById('adm-title').value.trim();
-      const pages = document.getElementById('adm-pages').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-      if (!db[id]) db[id] = { slug: 'manga-' + id, titles: {}, chapters: {} };
-      if (title) db[id].titles[ch] = title;
-      db[id].chapters[ch] = pages;
-      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'chapters.json'; a.click();
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>پنل مدیریت چپترها | بلو مانگا</title>
+  <meta name="theme-color" content="#050508" />
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Vazirmatn:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <link rel="stylesheet" href="css/style.css?v=7" />
+  <style>
+    .admin-wrap { max-width: 860px; margin: 0 auto; padding: 20px 16px 64px; display: flex; flex-direction: column; gap: 18px; }
+    .admin-card {
+      background: linear-gradient(160deg, rgba(16, 22, 42, 0.92), rgba(9, 13, 28, 0.96));
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
     }
-  </script>
+    .admin-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .admin-step-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 0.96rem; font-weight: 800; color: var(--text-primary);
+    }
+    .admin-step-num {
+      width: 26px; height: 26px; border-radius: 8px;
+      background: rgba(59, 130, 246, 0.18); border: 1px solid rgba(59, 130, 246, 0.4);
+      color: #60a5fa; font-size: 0.8rem; font-weight: 900;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .admin-grid-2 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 640px) { .admin-grid-2 { grid-template-columns: 1fr 1fr; } }
+    .admin-label { display: block; font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px; }
+    .admin-input, .admin-select {
+      width: 100%; min-height: 44px; padding: 0 12px;
+      border-radius: 12px; background: rgba(4, 8, 20, 0.85);
+      border: 1px solid var(--border-strong); color: var(--text-primary);
+      font-family: inherit; font-size: 0.88rem; outline: none;
+      transition: border-color 180ms ease;
+    }
+    .admin-input:focus, .admin-select:focus { border-color: #60a5fa; }
+    .manga-preview-bar {
+      display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+      border-radius: 14px; background: rgba(59, 130, 246, 0.08);
+      border: 1px solid rgba(59, 130, 246, 0.24);
+    }
+    .manga-preview-bar img {
+      width: 44px; height: 64px; object-fit: cover; border-radius: 8px; flex: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .path-code {
+      display: inline-block; direction: ltr; font-family: ui-monospace, monospace;
+      font-size: 0.74rem; color: #93c5fd; background: rgba(5, 10, 26, 0.9);
+      padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(96, 165, 250, 0.25);
+      word-break: break-all;
+    }
+    .drop-zone {
+      position: relative; border: 1.5px dashed rgba(96, 165, 250, 0.45);
+      border-radius: 16px; padding: 24px 16px; text-align: center;
+      background: rgba(59, 130, 246, 0.05); cursor: pointer;
+      transition: border-color 180ms ease, background-color 180ms ease;
+    }
+    .drop-zone:hover, .drop-zone.is-drag { border-color: #60a5fa; background: rgba(59, 130, 246, 0.12); }
+    .drop-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .pages-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(102px, 1fr));
+      gap: 10px; max-height: 420px; overflow-y: auto; padding: 4px 2px;
+    }
+    .page-tile {
+      position: relative; border-radius: 12px; overflow: hidden;
+      background: #070b18; border: 1px solid var(--border-subtle);
+      display: flex; flex-direction: column;
+    }
+    .page-tile img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; display: block; }
+    .page-num-tag {
+      position: absolute; top: 6px; right: 6px; padding: 2px 7px; border-radius: 999px;
+      background: rgba(3, 7, 20, 0.85); color: #93c5fd; font-size: 0.7rem; font-weight: 800;
+      border: 1px solid rgba(96, 165, 250, 0.35);
+    }
+    .page-tile-actions {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 4px; background: rgba(7, 11, 24, 0.96); gap: 2px;
+    }
+    .page-tile-actions button {
+      flex: 1; height: 28px; border-radius: 7px; background: rgba(255, 255, 255, 0.06);
+      color: var(--text-primary); font-size: 0.72rem; cursor: pointer;
+      transition: background-color 150ms ease;
+    }
+    .page-tile-actions button:hover { background: rgba(59, 130, 246, 0.25); }
+    .page-tile-actions button.btn-del:hover { background: rgba(239, 68, 68, 0.32); color: #fca5a5; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+      border-radius: 999px; font-size: 0.74rem; font-weight: 700;
+    }
+    .status-pill.is-ok { background: rgba(34, 197, 94, 0.15); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .status-pill.is-off { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.25); }
+    .progress-box {
+      padding: 12px 14px; border-radius: 12px; background: rgba(5, 10, 26, 0.9);
+      border: 1px solid rgba(59, 130, 246, 0.35); display: none; flex-direction: column; gap: 8px;
+    }
+    .progress-box.is-visible { display: flex; }
+    .progress-bar-track { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+    .progress-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #3b82f6, #60a5fa); transition: width 220ms ease; }
+    .ch-list-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; border-radius: 12px; background: rgba(5, 9, 22, 0.8);
+      border: 1px solid var(--border-subtle);
+    }
+    .toggle-row { display: flex; align-items: center; gap: 10px; font-size: 0.82rem; color: var(--text-primary); cursor: pointer; }
+    .toggle-row input { width: 18px; height: 18px; accent-color: #3b82f6; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand-lockup" aria-label="بازگشت به بلو مانگا">
+        <span class="brand-mark" aria-hidden="true">青</span>
+        <span>
+          <span class="brand-name">پنل مدیریت چپترها</span>
+          <span class="brand-sub">آپلود مستقیم روی گیت‌هاب</span>
+        </span>
+      </a>
+      <a href="index.html" class="btn-secondary" style="min-height:40px;padding:0 14px;font-size:.8rem;">
+        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+        <span>بازگشت به سایت</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="admin-wrap">
+    <!-- Step 1: GitHub Connection -->
+    <section class="admin-card">
+      <div class="admin-card-head">
+        <div class="admin-step-badge">
+          <span class="admin-step-num">۱</span>
+          <span>اتصال مستقیم به گیت‌هاب</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span id="gh-status-pill" class="status-pill is-off">متصل نیست</span>
+          <button type="button" id="gh-toggle-btn" onclick="toggleGhSettings()" class="btn-secondary" style="min-height:34px;padding:0 12px;font-size:.76rem;">تنظیمات</button>
+        </div>
+      </div>
+
+      <div id="gh-settings-body" style="display:flex;flex-direction:column;gap:12px;">
+        <p style="font-size:.8rem;color:var(--text-secondary);line-height:1.7;">
+          برای اینکه تصاویر چپترها و فایل <code>data/chapters.json</code> با یک کلیک مستقیم داخل ریپازیتوری گیت‌هاب آپلود بشن، یک بار <strong>GitHub Token</strong> رو اینجا وارد کن (فقط روی گوشی خودت ذخیره می‌شه و جای دیگه ارسال نمی‌شه).
+        </p>
+        <div class="admin-grid-2">
+          <div>
+            <label class="admin-label" for="gh-owner">نام کاربری گیت‌هاب (Owner)</label>
+            <input id="gh-owner" class="admin-input" dir="ltr" value="gchghhvdb" />
+          </div>
+          <div>
+            <label class="admin-label" for="gh-repo">نام ریپازیتوری (Repo)</label>
+            <input id="gh-repo" class="admin-input" dir="ltr" value="blu-manga-pro" />
+          </div>
+        </div>
+        <div>
+          <label class="admin-label" for="gh-token">توکن گیت‌هاب (Personal Access Token با دسترسی Contents: Read & Write)</label>
+          <input id="gh-token" type="password" class="admin-input" dir="ltr" placeholder="github_pat_... یا ghp_..." autocomplete="off" />
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button type="button" onclick="saveAndTestGithub()" class="btn-cta" style="min-height:42px;padding:0 16px;font-size:.84rem;">
+            <i class="fa-solid fa-plug-circle-check" aria-hidden="true"></i>
+            <span>ذخیره و تست اتصال</span>
+          </button>
+          <button type="button" onclick="clearGithubToken()" class="btn-secondary" style="min-height:42px;padding:0 14px;font-size:.8rem;">حذف توکن</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 2: Select Manga & Chapter Info -->
+    <section class="admin-card">
+      <div class="admin-step-badge">
+        <span class="admin-step-num">۲</span>
+        <span>انتخاب مانگا و مشخصات چپتر</span>
+      </div>
+
+      <div>
+        <label class="admin-label" for="adm-manga">انتخاب مانگا</label>
+        <select id="adm-manga" class="admin-select" onchange="onMangaChange()"></select>
+      </div>
+
+      <div id="manga-preview-bar" class="manga-preview-bar">
+        <img id="prev-cover" src="" alt="" />
+        <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">
+          <strong id="prev-title" style="font-size:.94rem;"></strong>
+          <div style="font-size:.74rem;color:var(--text-secondary);">مسیر پوشه‌ی این چپتر در گیت‌هاب:</div>
+          <div><span id="prev-path" class="path-code">chapters/one-piece/1/</span></div>
+        </div>
+      </div>
+
+      <div class="admin-grid-2">
+        <div>
+          <label class="admin-label" for="adm-ch-num">شماره چپتر</label>
+          <input id="adm-ch-num" type="number" min="0" step="0.5" class="admin-input" value="1" oninput="updateTargetPathPreview()" />
+        </div>
+        <div>
+          <label class="admin-label" for="adm-ch-title">عنوان چپتر (اختیاری)</label>
+          <input id="adm-ch-title" type="text" class="admin-input" placeholder="مثلاً: سپیده‌دم ماجراجویی" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 3: Select & Order Pages -->
+    <section class="admin-card">
+      <div class="admin-card-head">
+        <div class="admin-step-badge">
+          <span class="admin-step-num">۳</span>
+          <span>انتخاب و مرتب‌سازی صفحات چپتر</span>
+        </div>
+        <span id="pages-count-badge" class="pill pill-brand">۰ صفحه</span>
+      </div>
+
+      <label class="drop-zone" id="drop-zone">
+        <input id="pages-input" type="file" accept="image/*" multiple onchange="handleFilesSelected(this.files)" />
+        <i class="fa-solid fa-images" style="font-size:1.7rem;color:#60a5fa;margin-bottom:8px;display:block;" aria-hidden="true"></i>
+        <div style="font-weight:800;font-size:.92rem;color:var(--text-primary);">انتخاب عکس‌های صفحات از گالری یا فایل‌ها</div>
+        <div style="font-size:.76rem;color:var(--text-secondary);margin-top:4px;">چند تا عکس رو با هم انتخاب کن؛ خودکار به ترتیب عددی مرتب می‌شن</div>
+      </label>
+
+      <label class="toggle-row">
+        <input id="opt-webp" type="checkbox" checked />
+        <span>تبدیل خودکار صفحات به WebP سبک و باکیفیت (پیشنهادی برای سرعت بالا روی موبایل)</span>
+      </label>
+
+      <div id="pages-toolbar" style="display:none;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <span style="font-size:.76rem;color:var(--text-secondary);">با دکمه‌های ◀ و ▶ می‌تونی ترتیب صفحات رو جابه‌جا کنی</span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" onclick="reversePagesOrder()" class="btn-secondary" style="min-height:34px;padding:0 12px;font-size:.76rem;">برعکس کردن ترتیب</button>
+          <button type="button" onclick="clearSelectedPages()" class="btn-secondary" style="min-height:34px;padding:0 12px;font-size:.76rem;color:#fca5a5;">پاک کردن همه</button>
+        </div>
+      </div>
+
+      <div id="pages-grid" class="pages-grid"></div>
+
+      <!-- Progress -->
+      <div id="upload-progress-box" class="progress-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:.82rem;font-weight:700;">
+          <span id="upload-progress-text">در حال آماده‌سازی...</span>
+          <span id="upload-progress-pct" style="color:#60a5fa;">0%</span>
+        </div>
+        <div class="progress-bar-track"><div id="upload-progress-fill" class="progress-bar-fill"></div></div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:4px;">
+        <button type="button" id="btn-upload-gh" onclick="uploadChapterToGithub()" class="btn-cta" style="flex:1;min-width:200px;">
+          <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
+          <span>آپلود مستقیم چپتر روی گیت‌هاب</span>
+        </button>
+        <button type="button" onclick="downloadChaptersJsonOnly()" class="btn-secondary" style="min-height:48px;padding:0 16px;font-size:.82rem;">
+          <i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i>
+          <span>فقط دانلود chapters.json</span>
+        </button>
+      </div>
+      <div id="upload-done-link" style="display:none;padding-top:4px;"></div>
+    </section>
+
+    <!-- Step 4: Existing Chapters for Selected Manga -->
+    <section class="admin-card">
+      <div class="admin-card-head">
+        <div class="admin-step-badge">
+          <span class="admin-step-num">۴</span>
+          <span>چپترهای ثبت‌شده‌ی این مانگا</span>
+        </div>
+        <button type="button" onclick="loadChaptersRegistry(true)" class="btn-secondary" style="min-height:34px;padding:0 12px;font-size:.76rem;">
+          <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+          <span>بروزرسانی</span>
+        </button>
+      </div>
+      <div id="existing-chapters-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </section>
+  </main>
+
+  <div id="toast-box" class="toast-pill" role="status" aria-live="polite"></div>
+
+  <script src="js/covers.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/common.js?v=5"></script>
+  <script src="js/admin.js?v=8"></script>
 </body>
 </html>
