@@ -20,16 +20,20 @@ function thumbUrl(f) {
 }
 
 function initDatabase() {
+  const base = JSON.parse(JSON.stringify(initialMangaList || []));
   try {
     const saved = JSON.parse(localStorage.getItem(DB_KEY) || "null");
     if (Array.isArray(saved) && saved.length) {
-      mangaDatabase = saved;
-    } else {
-      mangaDatabase = JSON.parse(JSON.stringify(initialMangaList || []));
+      const savedById = new Map(saved.map(x => [String(x.id), x]));
+      base.forEach(m => {
+        const old = savedById.get(String(m.id));
+        if (old && Array.isArray(old.comments) && old.comments.length > (m.comments ? m.comments.length : 0)) {
+          m.comments = old.comments;
+        }
+      });
     }
-  } catch (e) {
-    mangaDatabase = JSON.parse(JSON.stringify(initialMangaList || []));
-  }
+  } catch (e) {}
+  mangaDatabase = base;
   try {
     bookmarkedIds = JSON.parse(localStorage.getItem(BM_KEY) || "[]");
   } catch (e) {
