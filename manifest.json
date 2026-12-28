@@ -1,0 +1,17 @@
+{
+  "name": "بلو مانگا پرو",
+  "short_name": "بلو مانگا",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#01040d",
+  "theme_color": "#07112b",
+  "dir": "rtl",
+  "lang": "fa",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>مدیریت چپترها | بلو مانگا پرو</title>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" >
+  <link rel="stylesheet" href="css/style.css?v=5">
+</head>
+<body class="p-4 sm:p-8 max-w-2xl mx-auto space-y-6">
+  <div class="glass p-6 space-y-4">
+    <div class="flex items-center justify-between">
+      <h1 class="text-xl font-black text-white">سازنده فایل chapters.json (مستقل برای گیت‌هاب)</h1>
+      <a href="index.html" class="px-3 py-1.5 rounded-lg bg-navy-800 text-xs text-blue-200">بازگشت</a>
+    </div>
+    <p class="text-xs text-blue-200/80 leading-relaxed">بدون نیاز به آروان کلود یا هیچ سرور خارجی؛ نام فایل عکس‌های هر چپتر را وارد کنید و فایل <code>chapters.json</code> را دانلود کرده و در مخزن گیت‌هاب خود جایگزین کنید.</p>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+      <div><label class="block text-blue-200 mb-1">شناسه مانگا (id در data.js)</label><input id="adm-id" type="number" value="0" class="w-full rounded-xl px-3 py-2 text-white border border-blue-400/25"></div>
+      <div><label class="block text-blue-200 mb-1">شماره چپتر</label><input id="adm-ch" type="number" value="2" class="w-full rounded-xl px-3 py-2 text-white border border-blue-400/25"></div>
+    </div>
+    <div class="text-xs">
+      <label class="block text-blue-200 mb-1">عنوان چپتر (اختیاری)</label>
+      <input id="adm-title" type="text" placeholder="مثلاً: نبرد اول" class="w-full rounded-xl px-3 py-2 text-white border border-blue-400/25">
+    </div>
+    <div class="text-xs">
+      <label class="block text-blue-200 mb-1">نام فایل صفحات (هر خط یک فایل یا لینک، مثلاً assets/panels/panel_1_1.jpg)</label>
+      <textarea id="adm-pages" rows="5" class="w-full rounded-xl p-3 text-white border border-blue-400/25" dir="ltr">assets/panels/panel_1_1.jpg
+assets/panels/panel_1_2.jpg
+assets/panels/panel_1_3.jpg</textarea>
+    </div>
+    <button onclick="addAndDownload()" class="btn-primary w-full py-3 rounded-xl text-xs font-bold text-white">افزودن چپتر و دانلود chapters.json</button>
+  </div>
+  <script>
+    let db = {};
+    fetch('data/chapters.json').then(r => r.ok ? r.json() : {}).then(j => { db = j || {}; }).catch(() => {});
+    function addAndDownload() {
+      const id = String(document.getElementById('adm-id').value.trim());
+      const ch = String(document.getElementById('adm-ch').value.trim());
+      const title = document.getElementById('adm-title').value.trim();
+      const pages = document.getElementById('adm-pages').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      if (!db[id]) db[id] = { slug: 'manga-' + id, titles: {}, chapters: {} };
+      if (title) db[id].titles[ch] = title;
+      db[id].chapters[ch] = pages;
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'chapters.json'; a.click();
+    }
+  </script>
+</body>
+</html>

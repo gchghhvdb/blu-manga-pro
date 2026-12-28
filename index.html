@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>بلو مانگا | پلتفرم مدرن مطالعه آنلاین مانگا</title>
+  <meta name="description" content="مطالعه آنلاین مانگا با طراحی OLED دارک، چپترخوان ۳ حالته، ذخیره خودکار پیشرفت و بدون تبلیغات." />
+  <meta name="theme-color" content="#050508" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Noto+Serif+JP:wght@900&family=Vazirmatn:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <link rel="preload" as="image" href="assets/thumbs/446996.webp" type="image/webp" />
+  <link rel="preload" as="image" href="assets/thumbs/446997.webp" type="image/webp" />
+  <link rel="preload" as="image" href="assets/thumbs/446998.webp" type="image/webp" />
+  <link rel="preload" as="image" href="assets/thumbs/446999.webp" type="image/webp" />
+  <link rel="stylesheet" href="css/style.css?v=5" />
+</head>
+<body>
+  <div class="scroll-rail" aria-hidden="true"><div id="scroll-bar"></div></div>
+
+  <!-- Ultra-Clean Flagship Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand-lockup" aria-label="بلو مانگا - صفحه اصلی">
+        <span class="brand-mark" aria-hidden="true">青</span>
+        <span>
+          <span class="brand-name">بلو مانگا</span>
+          <span class="brand-sub">مرجع مطالعه آنلاین مانگا</span>
+        </span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="منوی اصلی">
+        <a href="#top" class="nav-item is-active">صفحه اصلی</a>
+        <a href="#latest-sec" class="nav-item">تازه‌ها</a>
+        <a href="#schedule-sec" class="nav-item">برنامه هفتگی</a>
+        <a href="#archive-sec" class="nav-item">کتابخانه</a>
+        <button type="button" onclick="filterByBookmarks()" class="nav-item">
+          <span>لیست من</span>
+          <span id="bookmark-count-badge" class="nav-count">0</span>
+        </button>
+      </nav>
+
+      <button type="button" onclick="openSpotlight()" class="header-search-btn" aria-label="جستجوی سریع">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <span class="header-search-label">جستجوی مانگا...</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="top" class="main-content">
+    <!-- 1. Full-Bleed OLED Cinema Hero -->
+    <section id="hero-stage" class="hero-stage" aria-label="مانگای برگزیده">
+      <div id="hero-backdrop" class="hero-backdrop" aria-hidden="true"></div>
+      <div id="hero-tint" aria-hidden="true"></div>
+      <div id="lib-backdrop" aria-hidden="true"><div class="lb-in" id="lib-backdrop-in"></div></div>
+      <div id="hero-halftone" aria-hidden="true"><div class="d"></div></div>
+      <div class="hero-scrim" aria-hidden="true"></div>
+      <div id="hero-jp-mark" class="hero-jp-watermark" aria-hidden="true"></div>
+
+      <div class="container">
+        <div id="hero-content" class="hero-grid"></div>
+
+        <div class="hero-footer-bar">
+          <div id="hero-dots" class="hero-dots" role="tablist" aria-label="انتخاب اسلاید"></div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button type="button" id="hero-pause-btn" onclick="toggleHeroPause()" class="icon-square" aria-label="توقف یا ادامه چرخش خودکار">
+              <i class="fa-solid fa-pause" aria-hidden="true"></i>
+            </button>
+            <button type="button" onclick="changeHeroSlide(-1)" class="icon-square" aria-label="اسلاید قبلی">
+              <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+            </button>
+            <button type="button" onclick="changeHeroSlide(1)" class="icon-square" aria-label="اسلاید بعدی">
+              <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Continue Reading Shelf (Auto-appears when reading history exists) -->
+    <section id="continue-sec" class="section-wrap" hidden>
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">ادامه مطالعه</h2>
+            <p class="section-sub">دقیقاً از آخرین صفحه‌ای که بودید ادامه دهید</p>
+          </div>
+        </div>
+        <div id="continue-rail" class="h-rail"></div>
+      </div>
+    </section>
+
+    <!-- 3. Top Rated Ranked Rail -->
+    <section class="section-wrap">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">برترین‌های بلو مانگا</h2>
+            <p class="section-sub">پرامتیازترین آثار کتابخانه به انتخاب خوانندگان</p>
+          </div>
+          <button type="button" onclick="openRandomManga()" class="btn-secondary" style="min-height:40px;padding:0 14px;font-size:.8rem;">
+            <i class="fa-solid fa-shuffle" aria-hidden="true"></i>
+            <span>شانسی چی بخونم؟</span>
+          </button>
+        </div>
+        <div id="ranked-rail" class="h-rail"></div>
+      </div>
+    </section>
+
+    <!-- 4. Latest Updates Feed -->
+    <section id="latest-sec" class="section-wrap">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">تازه‌ترین چپترها</h2>
+            <p class="section-sub">آماده مطالعه مستقیم در چپترخوان ۳ حالته</p>
+          </div>
+          <a href="#archive-sec" style="font-size:.82rem;font-weight:700;color:#60a5fa;">همه آثار ←</a>
+        </div>
+        <div id="latest-grid" class="updates-grid"></div>
+      </div>
+    </section>
+
+    <!-- 5. Weekly Release Schedule -->
+    <section id="schedule-sec" class="section-wrap">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">برنامه انتشار هفتگی</h2>
+            <p class="section-sub">تقویم به‌روزرسانی مانگاها در روزهای هفته</p>
+          </div>
+        </div>
+        <div id="schedule-tabs" class="day-tabs" role="tablist" aria-label="روزهای هفته" style="margin-bottom:14px;"></div>
+        <div id="schedule-grid" class="schedule-grid"></div>
+      </div>
+    </section>
+
+    <!-- 6. Curated Editorial Collections -->
+    <section id="collections-sec" class="section-wrap">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">کالکشن‌های تحریریه</h2>
+            <p class="section-sub">دسته‌بندی‌های موضوعی برای کشف سریع اثر بعدی</p>
+          </div>
+        </div>
+        <div id="collections-grid" class="collections-grid"></div>
+      </div>
+    </section>
+
+    <!-- 7. Full Filterable Archive -->
+    <section id="archive-sec" class="section-wrap">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">کتابخانه کامل</h2>
+            <p class="section-sub" id="archive-count-sub">نمایش ۲۰ مانگا</p>
+          </div>
+        </div>
+
+        <div id="genre-chips" class="filter-row" role="tablist" aria-label="فیلتر ژانر"></div>
+
+        <div class="archive-toolbar">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <select id="status-select" class="select-ctrl" aria-label="فیلتر وضعیت" onchange="renderArchive()">
+              <option value="all">همه وضعیت‌ها</option>
+              <option value="ongoing">در حال انتشار</option>
+              <option value="completed">پایان‌یافته</option>
+            </select>
+            <select id="sort-select" class="select-ctrl" aria-label="مرتب‌سازی" onchange="renderArchive()">
+              <option value="rating">بالاترین امتیاز</option>
+              <option value="newest">جدیدترین سال</option>
+              <option value="chapters">بیشترین چپتر</option>
+            </select>
+          </div>
+
+          <button type="button" id="view-toggle-btn" onclick="toggleArchiveView()" class="icon-square" aria-label="تغییر نمای کارتی و لیستی">
+            <i class="fa-solid fa-list" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <div id="archive-grid" class="archive-grid"></div>
+      </div>
+    </section>
+
+    <!-- 8. Iconic Manga Quotes -->
+    <section class="section-wrap">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">دیالوگ‌های ماندگار</h2>
+            <p class="section-sub">سکانس‌هایی که در ذهن می‌مانند</p>
+          </div>
+        </div>
+        <div id="quotes-rail" class="h-rail"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Studio Multi-Column Footer -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="brand-lockup" style="margin-bottom:10px;">
+            <span class="brand-mark" aria-hidden="true">青</span>
+            <span class="brand-name">بلو مانگا</span>
+          </div>
+          <p style="line-height:1.7;max-width:34ch;">پلتفرم مستقل و بدون تبلیغات برای مطالعه مانگا با چپترخوان ۳ حالته، دیمر شب و ذخیره خودکار پیشرفت.</p>
+        </div>
+        <div>
+          <div class="footer-col-title">بخش‌ها</div>
+          <div class="footer-links">
+            <a href="#latest-sec">تازه‌ترین چپترها</a>
+            <a href="#schedule-sec">برنامه هفتگی</a>
+            <a href="#collections-sec">کالکشن‌های تحریریه</a>
+            <a href="#archive-sec">کتابخانه کامل</a>
+          </div>
+        </div>
+        <div>
+          <div class="footer-col-title">ژانرها</div>
+          <div class="footer-links">
+            <button type="button" onclick="jumpToGenre('سینن')">سینن (بزرگسال)</button>
+            <button type="button" onclick="jumpToGenre('شونن')">شونن (هیجانی)</button>
+            <button type="button" onclick="jumpToGenre('تاریک و روانشناختی')">تاریک و روانشناختی</button>
+            <button type="button" onclick="jumpToGenre('اکشن و رزمی')">اکشن و رزمی</button>
+          </div>
+        </div>
+        <div>
+          <div class="footer-col-title">ابزارها</div>
+          <div class="footer-links">
+            <button type="button" onclick="openAddMangaModal()">افزودن مانگای جدید</button>
+            <button type="button" onclick="openToolsModal()">آمار مطالعه و بکاپ</button>
+            <button type="button" onclick="installBluApp()">نصب اپلیکیشن (PWA)</button>
+            <a href="admin.html">مدیریت چپترها (Admin)</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Safe-Area Native Mobile Bottom Bar -->
+  <nav class="mobile-tabbar" aria-label="ناوبری موبایل">
+    <a href="#top" class="tab-btn is-active" onclick="clearBookmarkMode()">
+      <i class="fa-solid fa-house" aria-hidden="true"></i>
+      <span>خانه</span>
+    </a>
+    <a href="#archive-sec" class="tab-btn" onclick="clearBookmarkMode()">
+      <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+      <span>کتابخانه</span>
+    </a>
+    <button type="button" class="tab-btn" onclick="filterByBookmarks()">
+      <i class="fa-solid fa-bookmark" aria-hidden="true"></i>
+      <span>لیست من</span>
+    </button>
+    <button type="button" class="tab-btn" onclick="openToolsModal()">
+      <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+      <span>امکانات</span>
+    </button>
+  </nav>
+
+  <!-- Add Manga Modal -->
+  <div id="add-manga-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="افزودن مانگای جدید" onclick="closeAddMangaModal()">
+    <div class="modal-panel" style="padding:22px;" onclick="event.stopPropagation()">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+        <h3 style="font-size:1.15rem;font-weight:900;">افزودن مانگای جدید</h3>
+        <button type="button" onclick="closeAddMangaModal()" class="icon-square" aria-label="بستن"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div style="display:grid;gap:12px;">
+        <div><label style="display:block;font-size:.78rem;color:var(--text-secondary);margin-bottom:4px;">نام فارسی مانگا *</label><input id="nm-fa" class="input-field" placeholder="مثلاً: سولو لولینگ" /></div>
+        <div><label style="display:block;font-size:.78rem;color:var(--text-secondary);margin-bottom:4px;">نام انگلیسی</label><input id="nm-en" class="input-field" dir="ltr" placeholder="Solo Leveling" /></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div><label style="display:block;font-size:.78rem;color:var(--text-secondary);margin-bottom:4px;">نویسنده</label><input id="nm-author" class="input-field" placeholder="نام مانگاکا" /></div>
+          <div><label style="display:block;font-size:.78rem;color:var(--text-secondary);margin-bottom:4px;">ژانر اصلی</label>
+            <select id="nm-genre" class="input-field">
+              <option value="اکشن و رزمی">اکشن و رزمی</option>
+              <option value="شونن">شونن</option>
+              <option value="سینن">سینن</option>
+              <option value="تاریک و روانشناختی">تاریک و روانشناختی</option>
+              <option value="ورزشی و درام">ورزشی و درام</option>
+            </select>
+          </div>
+        </div>
+        <div><label style="display:block;font-size:.78rem;color:var(--text-secondary);margin-bottom:4px;">لینک تصویر کاور (اختیاری)</label><input id="nm-cover" class="input-field" dir="ltr" placeholder="446996.jpg یا https://..." /></div>
+        <div><label style="display:block;font-size:.78rem;color:var(--text-secondary);margin-bottom:4px;">خلاصه داستان</label><textarea id="nm-syn" rows="3" class="input-field" placeholder="توضیح کوتاه..."></textarea></div>
+        <button type="button" onclick="saveCustomManga()" class="btn-cta" style="width:100%;">ذخیره در کتابخانه</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-box" class="toast-pill" role="status" aria-live="polite"></div>
+
+  <script src="js/covers.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/common.js?v=5"></script>
+  <script src="js/home.js?v=5"></script>
+</body>
+</html>

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>بلو مانگا | جزئیات و مطالعه</title>
+  <meta name="theme-color" content="#050508" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Noto+Serif+JP:wght@900&family=Vazirmatn:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <link rel="stylesheet" href="css/style.css?v=5" />
+</head>
+<body>
+  <div class="scroll-rail" aria-hidden="true"><div id="scroll-bar"></div></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand-lockup" aria-label="بازگشت به خانه بلو مانگا">
+        <span class="brand-mark" aria-hidden="true">青</span>
+        <span>
+          <span class="brand-name">بلو مانگا</span>
+          <span class="brand-sub">مرجع مطالعه آنلاین مانگا</span>
+        </span>
+      </a>
+      <button type="button" onclick="openSpotlight()" class="header-search-btn" aria-label="جستجوی سریع">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <span class="header-search-label">جستجوی مانگا...</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="main-content">
+    <section class="hero-stage" style="padding-bottom:0;">
+      <div id="detail-backdrop" class="hero-backdrop" aria-hidden="true"></div>
+      <div class="hero-scrim" aria-hidden="true"></div>
+
+      <div class="container" style="position:relative;z-index:2;">
+        <a href="index.html" class="btn-secondary" style="min-height:40px;padding:0 14px;font-size:.8rem;margin-bottom:20px;">
+          <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          <span>بازگشت به کتابخانه</span>
+        </a>
+
+        <div class="hero-grid">
+          <div class="hero-info">
+            <div class="hero-meta-row">
+              <span id="d-status" class="pill pill-brand"></span>
+              <span id="d-year" class="pill"></span>
+              <span id="d-rating" class="pill pill-gold"></span>
+            </div>
+            <div>
+              <h1 id="d-title-fa" class="hero-title"></h1>
+              <p id="d-title-en" class="hero-en" dir="ltr"></p>
+            </div>
+            <p id="d-author" style="font-size:.86rem;color:#93c5fd;font-weight:600;"></p>
+            <div id="d-genres" class="hero-meta-row"></div>
+            <div class="hero-cta-row">
+              <button type="button" id="d-read-btn" onclick="quickStartReading()" class="btn-cta">
+                <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i>
+                <span id="d-read-label">شروع مطالعه</span>
+              </button>
+              <button type="button" id="d-bm-btn" onclick="toggleDetailBookmark()" class="btn-secondary">
+                <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
+                <span id="d-bm-label">افزودن به لیست من</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="hero-poster-col">
+            <div class="hero-poster" style="cursor:default;">
+              <img id="d-cover" src="" alt="" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Clean 3-Tab Switcher -->
+        <div class="detail-tabs" role="tablist">
+          <button type="button" id="tab-info" class="detail-tab-btn is-active" onclick="switchTab('info')" role="tab">اطلاعات</button>
+          <button type="button" id="tab-chapters" class="detail-tab-btn" onclick="switchTab('chapters')" role="tab">چپترها</button>
+          <button type="button" id="tab-comments" class="detail-tab-btn" onclick="switchTab('comments')" role="tab">
+            <span>نظرات</span>
+            <span id="tab-comments-count" class="nav-count">0</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-wrap">
+      <div class="container">
+        <!-- Info Panel -->
+        <div id="panel-info" style="display:grid;grid-template-columns:1fr;gap:18px;">
+          <div style="padding:20px;border-radius:var(--radius-lg);background:var(--bg-surface);border:1px solid var(--border-subtle);">
+            <h2 style="font-size:1.05rem;font-weight:800;margin-bottom:10px;">خلاصه داستان</h2>
+            <p id="d-synopsis" style="font-size:.94rem;color:#cbd5e1;line-height:1.85;"></p>
+          </div>
+          <div style="padding:18px 20px;border-radius:var(--radius-lg);background:linear-gradient(135deg,#11162a,var(--bg-surface));border:1px solid var(--border-brand);">
+            <div style="font-size:.76rem;font-weight:700;color:#60a5fa;margin-bottom:6px;">دیالوگ ماندگار</div>
+            <p id="d-quote" style="font-size:.96rem;font-weight:700;color:var(--text-primary);"></p>
+          </div>
+          <div style="padding:20px;border-radius:var(--radius-lg);background:var(--bg-surface);border:1px solid var(--border-subtle);display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;font-size:.84rem;">
+            <div><span style="color:var(--text-secondary);display:block;">نام ژاپنی</span><strong id="d-jp" style="font-family:var(--font-jp);"></strong></div>
+            <div><span style="color:var(--text-secondary);display:block;">ناشر / مجله</span><strong id="d-mag"></strong></div>
+            <div><span style="color:var(--text-secondary);display:block;">سبک اصلی</span><strong id="d-main-genre" style="color:#60a5fa;"></strong></div>
+            <div><span style="color:var(--text-secondary);display:block;">تعداد چپتر کل</span><strong id="d-ch-count"></strong></div>
+          </div>
+        </div>
+
+        <!-- Chapters Panel -->
+        <div id="panel-chapters" hidden>
+          <div id="chapters-box"></div>
+        </div>
+
+        <!-- Comments Panel -->
+        <div id="panel-comments" hidden style="display:grid;grid-template-columns:1fr;gap:18px;">
+          <div style="padding:20px;border-radius:var(--radius-lg);background:var(--bg-surface);border:1px solid var(--border-subtle);display:grid;gap:12px;">
+            <h3 style="font-size:1rem;font-weight:800;">ثبت دیدگاه</h3>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <input id="c-name" class="input-field" placeholder="نام شما" />
+              <select id="c-rate" class="input-field">
+                <option value="5">۵/۵ — شاهکار</option>
+                <option value="4">۴/۵ — عالی</option>
+                <option value="3">۳/۵ — خوب</option>
+                <option value="2">۲/۵ — متوسط</option>
+                <option value="1">۱/۵ — ضعیف</option>
+              </select>
+            </div>
+            <textarea id="c-text" rows="3" class="input-field" placeholder="دیدگاه شما درباره این مانگا..."></textarea>
+            <label style="display:inline-flex;align-items:center;gap:8px;font-size:.82rem;color:var(--text-secondary);cursor:pointer;">
+              <input id="c-spoiler" type="checkbox" />
+              <span>حاوی اسپویل داستان است</span>
+            </label>
+            <button type="button" onclick="submitComment()" class="btn-cta">انتشار دیدگاه</button>
+          </div>
+          <div id="comments-list" style="display:grid;gap:10px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Similar Manga Recommendations -->
+    <section class="section-wrap" style="border-top:1px solid var(--border-subtle);">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">آثار مشابه و پیشنهادی</h2>
+            <p class="section-sub">بر اساس ژانر و حال‌وهوای این مانگا</p>
+          </div>
+        </div>
+        <div id="similar-rail" class="h-rail"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="mobile-tabbar" aria-label="ناوبری موبایل">
+    <a href="index.html" class="tab-btn"><i class="fa-solid fa-house" aria-hidden="true"></i><span>خانه</span></a>
+    <a href="index.html#archive-sec" class="tab-btn"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>کتابخانه</span></a>
+    <button type="button" class="tab-btn" onclick="openSpotlight()"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>جستجو</span></button>
+    <button type="button" class="tab-btn" onclick="openToolsModal()"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>امکانات</span></button>
+  </nav>
+
+  <div id="toast-box" class="toast-pill" role="status" aria-live="polite"></div>
+
+  <script src="js/covers.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/common.js?v=5"></script>
+  <script src="js/manga.js?v=5"></script>
+</body>
+</html>
