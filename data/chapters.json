@@ -1160,5 +1160,23 @@
         "chapters/legend-of-the-northern-blade/30/011.webp"
       ]
     }
+  },
+  "202": {
+    "slug": "solo-leveling",
+    "titles": {},
+    "chapters": {
+      "0": [
+        "chapters/solo-leveling/0/001.webp",
+        "chapters/solo-leveling/0/002.webp",
+        "chapters/solo-leveling/0/003.webp",
+        "chapters/solo-leveling/0/004.webp",
+        "chapters/solo-leveling/0/005.webp",
+        "chapters/solo-leveling/0/006.webp",
+        "chapters/solo-leveling/0/007.webp",
+        "chapters/solo-leveling/0/008.webp",
+        "chapters/solo-leveling/0/009.webp",
+        "chapters/solo-leveling/0/010.webp"
+      ]
+    }
   }
 }
