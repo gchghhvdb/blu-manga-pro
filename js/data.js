@@ -24,7 +24,7 @@ const initialMangaList = [
     "magazine": "بلو مانگا",
     "year": 2018,
     "status": "پایان یافته",
-    "rating": 9,
+    "rating": 8.65,
     "chaptersCount": 1,
     "mainGenre": "اکشن و رزمی",
     "genres": [
