@@ -390,7 +390,72 @@ function setProgress(visible, text, pct) {
   }
 }
 
-/* ---------- Main Upload Flow ---------- */
+/* ---------- GitHub Git Data API (Single Atomic Commit = 1 Pages Build!) ---------- */
+async function ghApi(cfg, method, endpoint, bodyObj) {
+  const opts = {
+    method,
+    headers: {
+      Authorization: `Bearer ${cfg.token}`,
+      Accept: "application/vnd.github+json"
+    }
+  };
+  if (bodyObj !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(bodyObj);
+  }
+  const res = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}${endpoint}`, opts);
+  if (!res.ok) {
+    const errTxt = await res.text().catch(() => "");
+    throw new Error(`خطای گیت‌هاب (${res.status}): ${errTxt.slice(0, 140)}`);
+  }
+  return res.json();
+}
+
+async function ghCreateBlob(cfg, base64Content) {
+  const data = await ghApi(cfg, "POST", "/git/blobs", {
+    content: base64Content,
+    encoding: "base64"
+  });
+  return data.sha;
+}
+
+async function ghCommitMultipleFiles(cfg, filesList, message) {
+  // 1. Get default branch (main) HEAD commit & its base tree
+  const repoInfo = await ghApi(cfg, "GET", "");
+  const branch = repoInfo.default_branch || "main";
+  const refData = await ghApi(cfg, "GET", `/git/ref/heads/${branch}`);
+  const headSha = refData.object.sha;
+  const commitData = await ghApi(cfg, "GET", `/git/commits/${headSha}`);
+  const baseTreeSha = commitData.tree.sha;
+
+  // 2. Create one tree with all uploaded blobs
+  const treeEntries = filesList.map(item => ({
+    path: item.path,
+    mode: "100644",
+    type: "blob",
+    sha: item.sha
+  }));
+  const newTree = await ghApi(cfg, "POST", "/git/trees", {
+    base_tree: baseTreeSha,
+    tree: treeEntries
+  });
+
+  // 3. Create ONE commit
+  const newCommit = await ghApi(cfg, "POST", "/git/commits", {
+    message,
+    tree: newTree.sha,
+    parents: [headSha]
+  });
+
+  // 4. Move branch pointer ONCE -> triggers ONLY 1 GitHub Pages build!
+  await ghApi(cfg, "PATCH", `/git/refs/heads/${branch}`, {
+    sha: newCommit.sha,
+    force: false
+  });
+  return newCommit.sha;
+}
+
+/* ---------- Main Upload Flow (All Pages in 1 Single Commit) ---------- */
 async function uploadChapterToGithub() {
   const cfg = getGhConfig();
   if (!cfg.token) {
@@ -417,24 +482,38 @@ async function uploadChapterToGithub() {
   doneBox.style.display = "none";
 
   try {
-    // Refresh latest chapters.json from GitHub first so we never overwrite another edit
+    setProgress(true, "در حال دریافت آخرین نسخه chapters.json...", 3);
     await loadChaptersRegistry(true);
 
-    const totalSteps = selectedPages.length + 1;
-    const uploadedPaths = [];
+    const totalPages = selectedPages.length;
+    const uploadedPaths = new Array(totalPages);
+    const blobItems = new Array(totalPages);
+    let completed = 0;
 
-    for (let i = 0; i < selectedPages.length; i++) {
-      const pageNumStr = String(i + 1).padStart(3, "0");
-      setProgress(true, `تبدیل و آپلود صفحه ${i + 1} از ${selectedPages.length}...`, ((i + 0.3) / totalSteps) * 100);
-      const { base64, ext } = await fileToBase64(selectedPages[i].file, convertWebp);
-      const relPath = `chapters/${slug}/${chNum}/${pageNumStr}.${ext}`;
-      await ghPutFile(cfg, relPath, base64, `Add ${slug} ch.${chNum} page ${pageNumStr}`);
-      uploadedPaths.push(relPath);
-      setProgress(true, `صفحه ${i + 1} از ${selectedPages.length} آپلود شد`, ((i + 1) / totalSteps) * 100);
+    // Upload blobs in parallel batches of 3 (fast + zero workflow triggers yet!)
+    const CONCURRENCY = 3;
+    let nextIdx = 0;
+    async function worker() {
+      while (nextIdx < totalPages) {
+        const i = nextIdx++;
+        const pageNumStr = String(i + 1).padStart(3, "0");
+        const { base64, ext } = await fileToBase64(selectedPages[i].file, convertWebp);
+        const relPath = `chapters/${slug}/${chNum}/${pageNumStr}.${ext}`;
+        const sha = await ghCreateBlob(cfg, base64);
+        uploadedPaths[i] = relPath;
+        blobItems[i] = { path: relPath, sha };
+        completed++;
+        setProgress(
+          true,
+          `آپلود صفحه ${completed} از ${totalPages} (بدون ران اضافه)...`,
+          5 + (completed / totalPages) * 85
+        );
+      }
     }
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, totalPages) }, () => worker()));
 
-    // Update data/chapters.json
-    setProgress(true, "در حال ثبت چپتر در data/chapters.json...", 96);
+    // Prepare updated data/chapters.json blob
+    setProgress(true, "در حال ثبت نهایی همه صفحات در یک کامیت واحد...", 94);
     const idKey = String(m.id);
     if (!chaptersDb[idKey]) chaptersDb[idKey] = { slug, titles: {}, chapters: {} };
     chaptersDb[idKey].slug = slug;
@@ -443,11 +522,18 @@ async function uploadChapterToGithub() {
     if (chTitle) chaptersDb[idKey].titles[chNum] = chTitle;
     chaptersDb[idKey].chapters[chNum] = uploadedPaths;
 
-    const jsonStr = JSON.stringify(chaptersDb, null, 2);
-    await ghPutFile(cfg, "data/chapters.json", utf8ToBase64(jsonStr), `Register ${slug} chapter ${chNum} (${uploadedPaths.length} pages)`);
+    const jsonBlobSha = await ghCreateBlob(cfg, utf8ToBase64(JSON.stringify(chaptersDb, null, 2)));
+    blobItems.push({ path: "data/chapters.json", sha: jsonBlobSha });
 
-    setProgress(true, `چپتر ${chNum} از «${m.titleFa}» با موفقیت منتشر شد!`, 100);
-    showToast("چپتر با موفقیت روی گیت‌هاب ثبت شد!");
+    // Commit ALL pages + chapters.json together in ONE atomic commit -> 1 Pages build!
+    await ghCommitMultipleFiles(
+      cfg,
+      blobItems,
+      `Add ${slug} chapter ${chNum} (${totalPages} pages)`
+    );
+
+    setProgress(true, `همه ${totalPages} صفحه چپتر ${chNum} با فقط ۱ بار بیلد منتشر شد!`, 100);
+    showToast("چپتر با موفقیت و در یک کامیت واحد ثبت شد!");
     clearSelectedPages();
     document.getElementById("adm-ch-title").value = "";
     renderExistingChapters();
