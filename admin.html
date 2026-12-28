@@ -40,7 +40,7 @@
       width: 100%; min-height: 44px; padding: 0 12px;
       border-radius: 12px; background: rgba(4, 8, 20, 0.85);
       border: 1px solid var(--border-strong); color: var(--text-primary);
-      font-family: inherit; font-size: 0.88rem; outline: none;
+      font-family: inherit; font-size: 0.8rem; padding: 0 6px; outline: none;
       transition: border-color 180ms ease;
     }
     .admin-input:focus, .admin-select:focus { border-color: #60a5fa; }
@@ -113,9 +113,9 @@
     }
     .toggle-row { display: flex; align-items: center; gap: 10px; font-size: 0.82rem; color: var(--text-primary); cursor: pointer; }
     .toggle-row input { width: 18px; height: 18px; accent-color: #3b82f6; }
-    .admin-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .admin-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .admin-tab-btn {
-      min-height: 46px; border-radius: 14px; font-weight: 800; font-size: 0.88rem;
+      min-height: 46px; border-radius: 14px; font-weight: 800; font-size: 0.8rem; padding: 0 6px;
       display: flex; align-items: center; justify-content: center; gap: 8px;
       background: rgba(16, 22, 42, 0.88); border: 1px solid var(--border-subtle);
       color: var(--text-secondary); cursor: pointer;
@@ -190,11 +190,15 @@
     <div class="admin-tabs" role="tablist">
       <button type="button" id="adm-tab-ch" class="admin-tab-btn is-active" onclick="switchAdminTab('chapters')" role="tab" aria-selected="true">
         <i class="fa-solid fa-book-open" aria-hidden="true"></i>
-        <span>آپلود چپتر</span>
+        <span>چپترها</span>
       </button>
       <button type="button" id="adm-tab-bg" class="admin-tab-btn" onclick="switchAdminTab('backgrounds')" role="tab" aria-selected="false">
         <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
-        <span>بگراند متحرک مانگا</span>
+        <span>بگراند</span>
+      </button>
+      <button type="button" id="adm-tab-mg" class="admin-tab-btn" onclick="switchAdminTab('manga')" role="tab" aria-selected="false">
+        <i class="fa-solid fa-books" aria-hidden="true"></i>
+        <span>مدیریت مانگا</span>
       </button>
     </div>
 
@@ -371,14 +375,131 @@
         <div id="bg-done-link" style="display:none;padding-top:4px;"></div>
       </section>
     </div>
+
+    <!-- Manage Manga Panel (Add New Manga / Delete Existing Manga on GitHub) -->
+    <div id="adm-panel-manga" style="display:none;flex-direction:column;gap:18px;">
+      <section class="admin-card">
+        <div class="admin-step-badge">
+          <span class="admin-step-num">+</span>
+          <span>افزودن مانگای جدید به سایت</span>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+          <div style="width:84px;height:122px;border-radius:12px;overflow:hidden;border:1px solid var(--border-strong);background:#070b18;flex:none;display:flex;align-items:center;justify-content:center;">
+            <img id="new-mg-cover-prev" src="" alt="" style="width:100%;height:100%;object-fit:cover;display:none;" />
+            <i id="new-mg-cover-icon" class="fa-regular fa-image" style="font-size:1.5rem;color:var(--text-secondary);" aria-hidden="true"></i>
+          </div>
+          <div style="flex:1;min-width:190px;display:flex;flex-direction:column;gap:8px;">
+            <label class="btn-secondary" style="position:relative;cursor:pointer;min-height:44px;justify-content:center;gap:8px;border-color:rgba(96,165,250,.4);background:rgba(59,130,246,.1);">
+              <input id="new-mg-cover-input" type="file" accept="image/*" onchange="handleNewMangaCover(this.files)" style="position:absolute;inset:0;opacity:0;cursor:pointer;" />
+              <i class="fa-solid fa-image" style="color:#60a5fa;" aria-hidden="true"></i>
+              <span>انتخاب تصویر کاور مانگا</span>
+            </label>
+            <div style="font-size:.74rem;color:var(--text-secondary);">کاور خودکار به WebP سبک در <code>assets/covers/</code> ذخیره می‌شه</div>
+          </div>
+        </div>
+
+        <div class="admin-grid-2">
+          <div>
+            <label class="admin-label" for="new-mg-fa">نام فارسی مانگا *</label>
+            <input id="new-mg-fa" class="admin-input" placeholder="مثلاً: وینلند ساگا" />
+          </div>
+          <div>
+            <label class="admin-label" for="new-mg-en">نام انگلیسی * (برای ساخت نام پوشه)</label>
+            <input id="new-mg-en" class="admin-input" dir="ltr" placeholder="مثلاً: Vinland Saga" />
+          </div>
+        </div>
+
+        <div class="admin-grid-2">
+          <div>
+            <label class="admin-label" for="new-mg-jp">نام ژاپنی (اختیاری)</label>
+            <input id="new-mg-jp" class="admin-input" dir="ltr" placeholder="ヴィンランド・サガ" />
+          </div>
+          <div>
+            <label class="admin-label" for="new-mg-author">نویسنده / مانگاکا</label>
+            <input id="new-mg-author" class="admin-input" placeholder="مثلاً: ماکوتو یوکیمورا" />
+          </div>
+        </div>
+
+        <div class="admin-grid-2">
+          <div>
+            <label class="admin-label" for="new-mg-genre">ژانر اصلی</label>
+            <select id="new-mg-genre" class="admin-select">
+              <option value="اکشن و رزمی">اکشن و رزمی</option>
+              <option value="تاریک و روانشناختی">تاریک و روانشناختی</option>
+              <option value="سینن">سینن</option>
+              <option value="شونن">شونن</option>
+              <option value="ماجراجویی">ماجراجویی</option>
+              <option value="فانتزی">فانتزی</option>
+              <option value="ورزشی و درام">ورزشی و درام</option>
+              <option value="تاریخی">تاریخی</option>
+              <option value="رازآلود و هیجان‌انگیز">رازآلود و هیجان‌انگیز</option>
+            </select>
+          </div>
+          <div>
+            <label class="admin-label" for="new-mg-status">وضعیت انتشار</label>
+            <select id="new-mg-status" class="admin-select">
+              <option value="در حال انتشار">در حال انتشار</option>
+              <option value="پایان یافته">پایان یافته</option>
+              <option value="متوقف">متوقف</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="admin-grid-2">
+          <div>
+            <label class="admin-label" for="new-mg-year">سال انتشار</label>
+            <input id="new-mg-year" type="number" class="admin-input" value="2025" />
+          </div>
+          <div>
+            <label class="admin-label" for="new-mg-rating">امتیاز (از ۱۰)</label>
+            <input id="new-mg-rating" type="number" step="0.1" min="1" max="10" class="admin-input" value="9.0" />
+          </div>
+        </div>
+
+        <div>
+          <label class="admin-label" for="new-mg-syn">خلاصه داستان</label>
+          <textarea id="new-mg-syn" rows="3" class="admin-input" style="padding:10px 12px;min-height:84px;resize:vertical;" placeholder="توضیح کوتاه و جذاب درباره داستان مانگا..."></textarea>
+        </div>
+
+        <div>
+          <label class="admin-label" for="new-mg-quote">دیالوگ ماندگار (اختیاری)</label>
+          <input id="new-mg-quote" class="admin-input" placeholder="مثلاً: «هیچ دشمنی وجود ندارد...»" />
+        </div>
+
+        <div id="mg-progress-box" class="progress-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:.82rem;font-weight:700;">
+            <span id="mg-progress-text">در حال ثبت مانگا...</span>
+            <span id="mg-progress-pct" style="color:#60a5fa;">0%</span>
+          </div>
+          <div class="progress-bar-track"><div id="mg-progress-fill" class="progress-bar-fill"></div></div>
+        </div>
+
+        <button type="button" id="btn-add-manga" onclick="addNewMangaToGithub()" class="btn-cta" style="width:100%;">
+          <i class="fa-solid fa-plus-circle" aria-hidden="true"></i>
+          <span>افزودن مانگا و انتشار روی گیت‌هاب</span>
+        </button>
+      </section>
+
+      <section class="admin-card">
+        <div class="admin-card-head">
+          <div class="admin-step-badge">
+            <span class="admin-step-num" id="mg-total-badge">0</span>
+            <span>لیست مانگاهای موجود (حذف مانگا)</span>
+          </div>
+        </div>
+        <input id="mg-search-input" class="admin-input" placeholder="جستجوی نام مانگا برای حذف..." oninput="renderManageMangaList()" />
+        <div id="manage-manga-list" style="display:flex;flex-direction:column;gap:8px;max-height:460px;overflow-y:auto;"></div>
+      </section>
+    </div>
   </main>
 
   <div id="toast-box" class="toast-pill" role="status" aria-live="polite"></div>
 
   <script src="js/covers.js"></script>
-  <script src="js/data.js"></script>
-  <script src="js/common.js?v=5"></script>
+  <script src="js/data.js?v=13"></script>
+  <script src="js/common.js?v=13"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-  <script src="js/admin.js?v=12"></script>
+  <script src="js/admin.js?v=13"></script>
 </body>
 </html>
