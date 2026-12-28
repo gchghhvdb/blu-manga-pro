@@ -1,0 +1,416 @@
+
+function buildHeroBackdropWall() {
+  const host = document.getElementById("lib-backdrop-in");
+  if (!host || !mangaDatabase.length) return;
+  const cols = window.innerWidth < 640 ? 4 : 6;
+  let html = "";
+  for (let c = 0; c < cols; c++) {
+    html += '<div class="lb-col">';
+    for (let r = 0; r < 6; r++) {
+      const pool = mangaDatabase.slice(0, 8);
+      const m = pool[(c * 2 + r) % pool.length];
+      html += `<img src="${thumbUrl(m.cover)}" alt="" loading="eager" fetchpriority="high" decoding="sync" />`;
+    }
+    html += "</div>";
+  }
+  host.innerHTML = html;
+}
+
+// Blu Manga — Homepage Controller (Zero-Lag OLED Cinema + Full Studio Sections)
+const QUOTES_DATA = [
+  { img: "assets/panels/panel_1_1.jpg", char: "گاتس (برسرک)", quote: "«در دل این تاریکی، شمشیرم تنها حقیقت من است.»" },
+  { img: "assets/panels/panel_1_2.jpg", char: "توگاوا (REAL)", quote: "«از اعماق وجودم از این وضعیت متنفرم، اما تسلیم نمی‌شوم.»" },
+  { img: "assets/panels/panel_1_3.jpg", char: "توجی فوشیگورو (JJK)", quote: "«مردی بدون ذره‌ای انرژی نفرین‌شده، غرورتان را شکست.»" },
+  { img: "assets/panels/panel_1_4.jpg", char: "لیوای (حمله به تایتان)", quote: "«راهی را انتخاب کن که کمترین پشیمانی را برایت بگذارد.»" },
+  { img: "assets/panels/panel_1_5.jpg", char: "موساشی (واگاباند)", quote: "«قوی بودن یعنی شناختن ضعف‌های خودت بدون ترس.»" },
+  { img: "assets/panels/panel_1_6.jpg", char: "سایتاما (وان پانچ من)", quote: "«من فقط نفری هستم که برای سرگرمی قهرمان شده است.»" }
+];
+
+const WEEK_DAYS = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"];
+
+let featuredList = [];
+let heroIdx = 0;
+let heroTimer = null;
+let heroPaused = false;
+let activeGenre = "all";
+let bookmarkOnly = false;
+let archiveView = "grid";
+let activeDay = (new Date().getDay() + 1) % 7;
+
+/* ---------- 1. Cinema Hero (Pause-Capable, Swipeable, Hover-Gated 3D Tilt) ---------- */
+function renderHero() {
+  if (!featuredList.length) return;
+  const m = featuredList[heroIdx % featuredList.length];
+  const bg = document.getElementById("hero-backdrop");
+  if (bg) bg.style.backgroundImage = `url('${thumbUrl(m.cover)}')`;
+  const jp = document.getElementById("hero-jp-mark");
+  if (jp) jp.textContent = m.jpTitle || "";
+
+  const isSaved = bookmarkedIds.includes(m.id);
+  document.getElementById("hero-content").innerHTML = `
+    <div class="hero-info">
+      <div class="hero-meta-row">
+        <span class="pill pill-accent">پیشنهاد ویژه</span>
+        <span class="pill pill-gold">★ ${m.rating}</span>
+        <span class="pill">${m.year}</span>
+        <span class="pill pill-brand">${m.mainGenre}</span>
+      </div>
+      <div>
+        <h1 class="hero-title">${m.titleFa}</h1>
+        <p class="hero-en" dir="ltr">${m.titleEn} · ${m.jpTitle || ""}</p>
+      </div>
+      <p class="hero-synopsis">${m.synopsis || ""}</p>
+      <div class="hero-cta-row">
+        <a href="manga.html?id=${m.id}&tab=chapters" class="btn-cta">
+          <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i>
+          <span>شروع مطالعه</span>
+        </a>
+        <a href="manga.html?id=${m.id}&tab=info" class="btn-secondary">جزئیات اثر</a>
+        <button type="button" onclick="toggleBookmark(${m.id});renderHero()" class="icon-square" aria-label="${isSaved ? "حذف از لیست من" : "افزودن به لیست من"}">
+          <i class="${isSaved ? "fa-solid" : "fa-regular"} fa-bookmark" style="color:${isSaved ? "#60a5fa" : "inherit"}" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+    <div class="hero-poster-col">
+      <div class="hero-aura" aria-hidden="true"></div>
+      <div id="hero-poster-card" class="hero-poster" onclick="location.href='manga.html?id=${m.id}&tab=info'">
+        <img src="${cv(m.cover)}" alt="${m.titleFa}" />
+        <div class="foil" aria-hidden="true"></div>
+        <div class="glare" aria-hidden="true"></div>
+      </div>
+    </div>`;
+
+  // Hover-gated 3D tilt on desktop pointer only (ui-animation rule)
+  const poster = document.getElementById("hero-poster-card");
+  if (poster && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    poster.addEventListener("pointermove", e => {
+      const r = poster.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5;
+      const y = (e.clientY - r.top) / r.height - 0.5;
+      poster.style.transform = `perspective(900px) rotateY(${(x * 14).toFixed(1)}deg) rotateX(${(-y * 12).toFixed(1)}deg)`;
+    });
+    poster.addEventListener("pointerleave", () => { poster.style.transform = ""; });
+  }
+
+  const dots = document.getElementById("hero-dots");
+  dots.innerHTML = featuredList.map((item, i) => `
+    <button type="button" onclick="setHeroSlide(${i})" class="hero-dot ${i === heroIdx ? "is-active" : ""}" role="tab" aria-selected="${i === heroIdx}" aria-label="اسلاید ${i + 1}: ${item.titleFa}"></button>
+  `).join("");
+  restartHeroTimer();
+}
+
+function restartHeroTimer() {
+  clearInterval(heroTimer);
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced || heroPaused) return;
+  heroTimer = setInterval(() => { if (!document.hidden) changeHeroSlide(1); }, 7000);
+}
+
+function toggleHeroPause() {
+  heroPaused = !heroPaused;
+  const stage = document.getElementById("hero-stage");
+  const btn = document.getElementById("hero-pause-btn");
+  if (stage) stage.classList.toggle("hero-paused", heroPaused);
+  if (btn) btn.innerHTML = heroPaused ? '<i class="fa-solid fa-play" aria-hidden="true"></i>' : '<i class="fa-solid fa-pause" aria-hidden="true"></i>';
+  restartHeroTimer();
+}
+
+function changeHeroSlide(dir) {
+  heroIdx = (heroIdx + dir + featuredList.length) % featuredList.length;
+  buildHeroBackdropWall();
+  renderHero();
+}
+function setHeroSlide(i) {
+  heroIdx = i;
+  renderHero();
+}
+
+/* ---------- 2. Continue Reading Shelf ---------- */
+function renderContinueReading() {
+  const sec = document.getElementById("continue-sec");
+  const rail = document.getElementById("continue-rail");
+  if (!sec || !rail) return;
+  const hist = getReadingHistory();
+  if (!hist.length) { sec.hidden = true; return; }
+  sec.hidden = false;
+  rail.innerHTML = hist.map(item => {
+    const m = mangaDatabase.find(x => x.id === item.mangaId);
+    if (!m) return "";
+    return `
+      <article class="continue-card" onclick="location.href='manga.html?id=${m.id}&tab=chapters&resume=${item.chapterNum}&page=${item.pageIdx || 0}'">
+        <img src="${cv(m.cover)}" alt="${m.titleFa}" class="continue-thumb" loading="lazy" />
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <strong style="font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.titleFa}</strong>
+            <button type="button" onclick="removeHistoryItem(${m.id}, event)" aria-label="حذف" style="color:var(--text-secondary);padding:4px;"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <div style="font-size:.74rem;color:#60a5fa;margin-top:2px;">چپتر ${item.chapterNum} · ${item.pct}%</div>
+          <div class="progress-track"><div class="progress-fill" style="width:${item.pct}%"></div></div>
+        </div>
+      </article>`;
+  }).join("");
+}
+
+/* ---------- 3. Top Rated Rail ---------- */
+function renderRankedRail() {
+  const rail = document.getElementById("ranked-rail");
+  if (!rail) return;
+  const top = [...mangaDatabase].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 8);
+  rail.innerHTML = top.map((m, i) => `
+    <article class="rank-card" onclick="location.href='manga.html?id=${m.id}&tab=info'">
+      <div class="poster-frame">
+        <img src="${cv(m.cover)}" alt="${m.titleFa}" loading="lazy" decoding="async" />
+        <div class="poster-fade"></div>
+        <span class="card-badge-top">★ ${m.rating}</span>
+        <span class="rank-num">${String(i + 1).padStart(2, "0")}</span>
+      </div>
+      <h3 class="card-title">${m.titleFa}</h3>
+      <p class="card-meta">${m.mainGenre} · ${m.year}</p>
+    </article>`).join("");
+}
+
+/* ---------- 4. Latest Updates Feed ---------- */
+function renderLatestUpdates() {
+  const box = document.getElementById("latest-grid");
+  if (!box) return;
+  const times = ["۲ ساعت پیش", "۵ ساعت پیش", "امروز", "دیروز", "۲ روز پیش", "۳ روز پیش"];
+  box.innerHTML = mangaDatabase.slice(0, 6).map((m, i) => `
+    <article class="update-card" onclick="location.href='manga.html?id=${m.id}&tab=chapters'">
+      <img src="${cv(m.cover)}" alt="${m.titleFa}" class="update-cover" loading="lazy" />
+      <div style="min-width:0;flex:1;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <h3 style="font-size:.9rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.titleFa}</h3>
+          <span style="font-size:.7rem;color:var(--text-secondary);flex:none;">${times[i % times.length]}</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
+          <span class="pill pill-accent" style="font-size:.68rem;padding:2px 8px;">چپتر ${m.chaptersCount || 1}</span>
+          <span class="pill" style="font-size:.68rem;padding:2px 8px;">${m.mainGenre}</span>
+          <span class="pill pill-gold" style="font-size:.68rem;padding:2px 8px;">★ ${m.rating}</span>
+        </div>
+        <p style="font-size:.74rem;color:var(--text-secondary);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.author}</p>
+      </div>
+    </article>`).join("");
+}
+
+/* ---------- 5. Weekly Release Schedule ---------- */
+function renderSchedule() {
+  const tabs = document.getElementById("schedule-tabs");
+  const grid = document.getElementById("schedule-grid");
+  if (!tabs || !grid) return;
+  tabs.innerHTML = WEEK_DAYS.map((d, i) => `
+    <button type="button" role="tab" aria-selected="${i === activeDay}" onclick="activeDay=${i};renderSchedule()" class="day-pill ${i === activeDay ? "is-active" : ""}">${d}</button>
+  `).join("");
+  const picks = mangaDatabase.filter((_, idx) => idx % 7 === activeDay || (idx + 3) % 7 === activeDay).slice(0, 4);
+  grid.innerHTML = picks.map(m => `
+    <article class="update-card" style="padding:10px;" onclick="location.href='manga.html?id=${m.id}&tab=chapters'">
+      <img src="${cv(m.cover)}" alt="${m.titleFa}" style="width:46px;height:66px;border-radius:8px;object-fit:cover;flex:none;" loading="lazy" />
+      <div style="min-width:0;">
+        <div style="font-size:.82rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.titleFa}</div>
+        <div style="font-size:.7rem;color:#60a5fa;margin-top:2px;">${m.mainGenre}</div>
+        <div style="font-size:.7rem;color:#fcd34d;font-weight:700;margin-top:2px;">★ ${m.rating}</div>
+      </div>
+    </article>`).join("");
+}
+
+/* ---------- 6. Editorial Collections ---------- */
+function renderCollections() {
+  const grid = document.getElementById("collections-grid");
+  if (!grid) return;
+  const cols = [
+    { title: "شاهکارهای سینن و فلسفی", sub: "داستان‌های عمیق، بالغ و ماندگار", genre: "سینن" },
+    { title: "نبردهای حماسی شونن", sub: "هیجان خالص، رقابت و ماجراجویی", genre: "شونن" },
+    { title: "تاریک و روانشناختی", sub: "تعلیق، رازآلودگی و نبردهای ذهنی", genre: "تاریک و روانشناختی" }
+  ];
+  grid.innerHTML = cols.map(c => {
+    const picks = mangaDatabase.filter(m => m.mainGenre === c.genre || (m.genres || []).includes(c.genre)).slice(0, 4);
+    return `
+      <article class="collection-card" onclick="jumpToGenre('${c.genre}')">
+        <div class="stack-covers">${picks.map(m => `<img src="${cv(m.cover)}" alt="" loading="lazy" />`).join("")}</div>
+        <h3 style="font-size:1rem;font-weight:900;">${c.title}</h3>
+        <p style="font-size:.78rem;color:var(--text-secondary);margin-top:4px;">${c.sub}</p>
+        <div style="margin-top:12px;font-size:.76rem;font-weight:700;color:#60a5fa;">مشاهده ${picks.length} اثر ←</div>
+      </article>`;
+  }).join("");
+}
+
+/* ---------- 7. Full Filterable Archive ---------- */
+const GENRES = ["all", "سینن", "شونن", "تاریک و روانشناختی", "اکشن و رزمی", "ورزشی و درام"];
+
+function renderGenreChips() {
+  const box = document.getElementById("genre-chips");
+  if (!box) return;
+  box.innerHTML = GENRES.map(g => `
+    <button type="button" role="tab" aria-selected="${!bookmarkOnly && activeGenre === g}" onclick="bookmarkOnly=false;activeGenre='${g}';renderGenreChips();renderArchive()" class="filter-chip ${!bookmarkOnly && activeGenre === g ? "is-active" : ""}">${g === "all" ? "همه ژانرها" : g}</button>
+  `).join("");
+}
+
+function toggleArchiveView() {
+  archiveView = archiveView === "grid" ? "list" : "grid";
+  const grid = document.getElementById("archive-grid");
+  const btn = document.getElementById("view-toggle-btn");
+  if (grid) grid.classList.toggle("is-list", archiveView === "list");
+  if (btn) btn.innerHTML = archiveView === "list" ? '<i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>' : '<i class="fa-solid fa-list" aria-hidden="true"></i>';
+  renderArchive();
+}
+
+function renderArchive() {
+  const grid = document.getElementById("archive-grid");
+  const sub = document.getElementById("archive-count-sub");
+  if (!grid) return;
+
+  const statusVal = document.getElementById("status-select")?.value || "all";
+  const sortVal = document.getElementById("sort-select")?.value || "rating";
+
+  let list = mangaDatabase.filter(m => {
+    if (bookmarkOnly && !bookmarkedIds.includes(m.id)) return false;
+    if (!bookmarkOnly && activeGenre !== "all" && m.mainGenre !== activeGenre && !(m.genres || []).includes(activeGenre)) return false;
+    if (statusVal === "ongoing" && !(m.status || "").includes("در حال")) return false;
+    if (statusVal === "completed" && !((m.status || "").includes("پایان") || (m.status || "").includes("تکمیل"))) return false;
+    return true;
+  });
+
+  if (sortVal === "rating") list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+  else if (sortVal === "newest") list.sort((a, b) => (b.year || 0) - (a.year || 0));
+  else if (sortVal === "chapters") list.sort((a, b) => (b.chaptersCount || 0) - (a.chaptersCount || 0));
+
+  if (sub) sub.textContent = bookmarkOnly ? `لیست مطالعه شما (${list.length} مانگا)` : `نمایش ${list.length} مانگا`;
+
+  if (!list.length) {
+    grid.innerHTML = `<div style="grid-column:1/-1;padding:40px 16px;text-align:center;color:var(--text-secondary);">مانگایی با این فیلتر پیدا نشد.</div>`;
+    return;
+  }
+
+  if (archiveView === "list") {
+    grid.innerHTML = list.map(m => {
+      const saved = bookmarkedIds.includes(m.id);
+      return `
+        <article class="update-card" onclick="location.href='manga.html?id=${m.id}&tab=info'">
+          <img src="${cv(m.cover)}" alt="${m.titleFa}" class="update-cover" loading="lazy" />
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <h3 style="font-size:.92rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.titleFa}</h3>
+              <span class="pill pill-gold" style="font-size:.68rem;">★ ${m.rating}</span>
+            </div>
+            <p style="font-size:.74rem;color:var(--text-secondary);margin-top:2px;" dir="ltr">${m.titleEn} · ${m.year}</p>
+            <p style="font-size:.76rem;color:#cbd5e1;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${m.synopsis || ""}</p>
+          </div>
+          <button type="button" onclick="toggleBookmark(${m.id}, event)" class="icon-square" aria-label="ذخیره"><i class="${saved ? "fa-solid" : "fa-regular"} fa-bookmark" style="color:${saved ? "#60a5fa" : "inherit"}"></i></button>
+        </article>`;
+    }).join("");
+    return;
+  }
+
+  grid.innerHTML = list.map(m => {
+    const saved = bookmarkedIds.includes(m.id);
+    return `
+      <article class="archive-card" onclick="location.href='manga.html?id=${m.id}&tab=info'">
+        <div class="poster-frame">
+          <img src="${cv(m.cover)}" alt="${m.titleFa}" loading="lazy" decoding="async" />
+          <div class="poster-fade"></div>
+          <span class="card-badge-top">★ ${m.rating}</span>
+          <button type="button" onclick="toggleBookmark(${m.id}, event)" class="card-bm-btn ${saved ? "is-saved" : ""}" aria-label="${saved ? "حذف از لیست" : "افزودن به لیست"}">
+            <i class="${saved ? "fa-solid" : "fa-regular"} fa-bookmark" aria-hidden="true"></i>
+          </button>
+        </div>
+        <h3 class="card-title">${m.titleFa}</h3>
+        <p class="card-meta">${m.mainGenre} · ${m.year}</p>
+      </article>`;
+  }).join("");
+}
+
+function jumpToGenre(g) {
+  bookmarkOnly = false;
+  activeGenre = g;
+  renderGenreChips();
+  renderArchive();
+  document.getElementById("archive-sec")?.scrollIntoView({ behavior: "smooth" });
+}
+
+function filterByBookmarks() {
+  bookmarkOnly = !bookmarkOnly;
+  renderGenreChips();
+  renderArchive();
+  document.getElementById("archive-sec")?.scrollIntoView({ behavior: "smooth" });
+  showToast(bookmarkOnly ? "نمایش لیست مطالعه شما" : "نمایش همه مانگاها");
+}
+
+function clearBookmarkMode() {
+  if (!bookmarkOnly) return;
+  bookmarkOnly = false;
+  renderGenreChips();
+  renderArchive();
+}
+
+/* ---------- 8. Quotes Rail & Add Manga Modal ---------- */
+function renderQuotes() {
+  const rail = document.getElementById("quotes-rail");
+  if (!rail) return;
+  rail.innerHTML = QUOTES_DATA.map(q => `
+    <article class="quote-card">
+      <img src="${q.img}" alt="" class="quote-img" loading="lazy" />
+      <div>
+        <p style="font-size:.82rem;color:var(--text-primary);line-height:1.55;">${q.quote}</p>
+        <div style="font-size:.72rem;color:#60a5fa;font-weight:700;margin-top:6px;">${q.char}</div>
+      </div>
+    </article>`).join("");
+}
+
+function openAddMangaModal() {
+  document.getElementById("add-manga-modal")?.classList.add("is-open");
+}
+function closeAddMangaModal() {
+  document.getElementById("add-manga-modal")?.classList.remove("is-open");
+}
+function saveCustomManga() {
+  const titleFa = document.getElementById("nm-fa").value.trim();
+  if (!titleFa) { showToast("نام فارسی مانگا الزامی است"); return; }
+  const nextId = Math.max(1000, ...mangaDatabase.map(m => Number(m.id) || 0)) + 1;
+  mangaDatabase.unshift({
+    id: nextId,
+    cover: document.getElementById("nm-cover").value.trim() || "446996.jpg",
+    titleFa,
+    titleEn: document.getElementById("nm-en").value.trim() || titleFa,
+    jpTitle: "",
+    author: document.getElementById("nm-author").value.trim() || "نامشخص",
+    magazine: "کتابخانه شخصی",
+    year: new Date().getFullYear(),
+    status: "در حال انتشار",
+    rating: 9.0,
+    chaptersCount: 1,
+    mainGenre: document.getElementById("nm-genre").value,
+    genres: [document.getElementById("nm-genre").value],
+    synopsis: document.getElementById("nm-syn").value.trim() || "اضافه‌شده توسط کاربر.",
+    quote: "«شروع یک داستان تازه...»",
+    samplePages: ["assets/panels/panel_1_1.jpg", "assets/panels/panel_1_2.jpg", "assets/panels/panel_1_3.jpg"]
+  });
+  persistDatabase();
+  closeAddMangaModal();
+  renderArchive();
+  renderLatestUpdates();
+  showToast("مانگای جدید به کتابخانه اضافه شد");
+}
+
+/* ---------- Boot ---------- */
+document.addEventListener("DOMContentLoaded", () => {
+  initDatabase();
+  featuredList = [...mangaDatabase].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 5);
+  renderHero();
+  renderContinueReading();
+  renderRankedRail();
+  renderLatestUpdates();
+  renderSchedule();
+  renderCollections();
+  renderGenreChips();
+  renderArchive();
+  renderQuotes();
+
+  const stage = document.getElementById("hero-stage");
+  if (stage) {
+    let sx = 0;
+    stage.addEventListener("touchstart", e => { sx = e.changedTouches[0].clientX; }, { passive: true });
+    stage.addEventListener("touchend", e => {
+      const dx = e.changedTouches[0].clientX - sx;
+      if (Math.abs(dx) > 50) changeHeroSlide(dx > 0 ? -1 : 1);
+    }, { passive: true });
+  }
+});

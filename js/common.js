@@ -1,0 +1,319 @@
+// Blu Manga — Core State, Reading History, Spotlight Search, Tools/Backup & PWA
+const DB_KEY = "blueManga_db_v4";
+const BM_KEY = "blueManga_bookmarks_v1";
+const HIST_KEY = "blueManga_history_v2";
+const READ_KEY = "blueManga_readChapters_v2";
+
+let mangaDatabase = [];
+let bookmarkedIds = [];
+
+function cv(f) {
+  if (!f) return "assets/covers/446996.jpg";
+  if (/^(https?:|data:|blob:|assets\/|\/)/.test(f)) return f;
+  if (f.startsWith("panel_")) return "assets/panels/" + f;
+  return "assets/covers/" + f;
+}
+function thumbUrl(f) {
+  if (!f || /^(https?:|data:|blob:)/.test(f)) return cv(f);
+  const base = f.replace(/^assets\/covers\//, "").replace(/\.[^.]+$/, "");
+  return "assets/thumbs/" + base + ".webp";
+}
+
+function initDatabase() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DB_KEY) || "null");
+    if (Array.isArray(saved) && saved.length) {
+      mangaDatabase = saved;
+    } else {
+      mangaDatabase = JSON.parse(JSON.stringify(initialMangaList || []));
+    }
+  } catch (e) {
+    mangaDatabase = JSON.parse(JSON.stringify(initialMangaList || []));
+  }
+  try {
+    bookmarkedIds = JSON.parse(localStorage.getItem(BM_KEY) || "[]");
+  } catch (e) {
+    bookmarkedIds = [];
+  }
+  updateBookmarkBadge();
+}
+
+function persistDatabase() {
+  try { localStorage.setItem(DB_KEY, JSON.stringify(mangaDatabase)); } catch (e) {}
+}
+
+function updateBookmarkBadge() {
+  const b = document.getElementById("bookmark-count-badge");
+  if (b) b.textContent = String(bookmarkedIds.length);
+}
+
+function toggleBookmark(id, ev) {
+  if (ev) ev.stopPropagation();
+  const idx = bookmarkedIds.indexOf(id);
+  if (idx >= 0) {
+    bookmarkedIds.splice(idx, 1);
+    showToast("از لیست مطالعه حذف شد");
+  } else {
+    bookmarkedIds.push(id);
+    showToast("به لیست مطالعه اضافه شد");
+  }
+  try { localStorage.setItem(BM_KEY, JSON.stringify(bookmarkedIds)); } catch (e) {}
+  updateBookmarkBadge();
+  if (typeof renderArchive === "function") renderArchive();
+  if (typeof updateDetailBookmarkUI === "function") updateDetailBookmarkUI();
+}
+
+function getReadingHistory() {
+  try { return JSON.parse(localStorage.getItem(HIST_KEY) || "[]"); } catch (e) { return []; }
+}
+
+function getReadChaptersMap() {
+  try { return JSON.parse(localStorage.getItem(READ_KEY) || "{}"); } catch (e) { return {}; }
+}
+
+function saveReadingProgress(mangaId, chapterNum, pageIdx, totalPages) {
+  try {
+    const list = getReadingHistory().filter(x => x.mangaId !== mangaId);
+    const pct = totalPages > 0 ? Math.min(100, Math.max(5, Math.round(((pageIdx + 1) / totalPages) * 100))) : 100;
+    list.unshift({ mangaId, chapterNum, pageIdx, totalPages, pct, updatedAt: Date.now() });
+    localStorage.setItem(HIST_KEY, JSON.stringify(list.slice(0, 12)));
+
+    if (typeof chapterNum === "number") {
+      const map = getReadChaptersMap();
+      if (!map[mangaId]) map[mangaId] = [];
+      if (!map[mangaId].includes(chapterNum)) {
+        map[mangaId].push(chapterNum);
+        localStorage.setItem(READ_KEY, JSON.stringify(map));
+      }
+    }
+  } catch (e) {}
+}
+
+function removeHistoryItem(mangaId, ev) {
+  if (ev) ev.stopPropagation();
+  const list = getReadingHistory().filter(x => x.mangaId !== mangaId);
+  try { localStorage.setItem(HIST_KEY, JSON.stringify(list)); } catch (e) {}
+  if (typeof renderContinueReading === "function") renderContinueReading();
+  showToast("از ادامه مطالعه حذف شد");
+}
+
+let _toastTimer;
+function showToast(msg) {
+  const box = document.getElementById("toast-box");
+  if (!box) return;
+  box.textContent = msg;
+  box.classList.add("is-show");
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => box.classList.remove("is-show"), 2200);
+}
+
+function openRandomManga() {
+  if (!mangaDatabase.length) return;
+  const pick = mangaDatabase[Math.floor(Math.random() * mangaDatabase.length)];
+  showToast("پیشنهاد شانسی: " + pick.titleFa);
+  setTimeout(() => { location.href = "manga.html?id=" + pick.id + "&tab=info"; }, 260);
+}
+
+/* ---------- Spotlight Command Palette ---------- */
+let _spotIdx = 0;
+function ensureSpotlight() {
+  let el = document.getElementById("spotlight-modal");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "spotlight-modal";
+  el.className = "modal-backdrop";
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-modal", "true");
+  el.setAttribute("aria-label", "جستجوی سریع");
+  el.innerHTML = `
+    <div class="modal-panel" onclick="event.stopPropagation()">
+      <div style="display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border-subtle);">
+        <i class="fa-solid fa-magnifying-glass" style="color:var(--color-primary-hover);"></i>
+        <input id="spot-input" type="search" placeholder="نام فارسی، انگلیسی، ژاپنی یا نویسنده..." style="flex:1;background:transparent;border:0;color:#fff;font-family:inherit;font-size:.94rem;outline:none;" />
+        <button type="button" onclick="closeSpotlight()" class="pill" style="cursor:pointer;">ESC</button>
+      </div>
+      <div id="spot-results" style="padding:10px;max-height:56dvh;overflow-y:auto;display:grid;gap:4px;"></div>
+      <div style="padding:10px 16px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;font-size:.76rem;color:var(--text-secondary);">
+        <span>میانبر: / یا Ctrl+K</span>
+        <button type="button" onclick="closeSpotlight();openRandomManga()" style="color:#60a5fa;font-weight:700;">شانسی چی بخونم؟</button>
+      </div>
+    </div>`;
+  el.addEventListener("click", closeSpotlight);
+  document.body.appendChild(el);
+  const inp = el.querySelector("#spot-input");
+  inp.addEventListener("input", () => { _spotIdx = 0; renderSpotlight(inp.value); });
+  inp.addEventListener("keydown", e => {
+    const rows = el.querySelectorAll(".spotlight-row");
+    if (e.key === "ArrowDown") { e.preventDefault(); _spotIdx = Math.min(rows.length - 1, _spotIdx + 1); renderSpotlight(inp.value); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); _spotIdx = Math.max(0, _spotIdx - 1); renderSpotlight(inp.value); }
+    else if (e.key === "Enter" && rows[_spotIdx]) { e.preventDefault(); rows[_spotIdx].click(); }
+  });
+  return el;
+}
+
+function renderSpotlight(q) {
+  const box = document.getElementById("spot-results");
+  if (!box) return;
+  const term = (q || "").trim().toLowerCase();
+  const list = mangaDatabase.filter(m => {
+    if (!term) return true;
+    return (
+      (m.titleFa || "").toLowerCase().includes(term) ||
+      (m.titleEn || "").toLowerCase().includes(term) ||
+      (m.jpTitle || "").toLowerCase().includes(term) ||
+      (m.author || "").toLowerCase().includes(term) ||
+      (m.mainGenre || "").toLowerCase().includes(term)
+    );
+  }).slice(0, 8);
+
+  if (!list.length) {
+    box.innerHTML = '<div style="padding:28px;text-align:center;color:var(--text-secondary);font-size:.84rem;">نتیجه‌ای پیدا نشد.</div>';
+    return;
+  }
+  box.innerHTML = list.map((m, i) => `
+    <button type="button" onclick="location.href='manga.html?id=${m.id}&tab=info'" class="spotlight-row ${i === _spotIdx ? "is-selected" : ""}">
+      <img src="${cv(m.cover)}" alt="" style="width:40px;height:56px;border-radius:8px;object-fit:cover;flex:none;" />
+      <div style="min-width:0;flex:1;">
+        <div style="font-size:.88rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.titleFa}</div>
+        <div style="font-size:.74rem;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" dir="ltr">${m.titleEn} · ${m.year}</div>
+      </div>
+      <span class="pill pill-gold">★ ${m.rating}</span>
+    </button>
+  `).join("");
+}
+
+function openSpotlight() {
+  const el = ensureSpotlight();
+  el.classList.add("is-open");
+  const inp = el.querySelector("#spot-input");
+  inp.value = "";
+  _spotIdx = 0;
+  renderSpotlight("");
+  setTimeout(() => inp.focus(), 40);
+}
+function closeSpotlight() {
+  const el = document.getElementById("spotlight-modal");
+  if (el) el.classList.remove("is-open");
+}
+
+/* ---------- Tools, Stats & Backup Modal (Replaces cluttered header buttons) ---------- */
+function ensureToolsModal() {
+  let el = document.getElementById("tools-modal");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "tools-modal";
+  el.className = "modal-backdrop";
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-modal", "true");
+  el.setAttribute("aria-label", "امکانات و آمار مطالعه");
+  el.innerHTML = `
+    <div class="modal-panel" style="padding:22px;display:grid;gap:18px;" onclick="event.stopPropagation()">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <h3 style="font-size:1.1rem;font-weight:900;">امکانات و پروفایل مطالعه</h3>
+        <button type="button" onclick="closeToolsModal()" class="icon-square" aria-label="بستن"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="tools-stats" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center;"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <button type="button" onclick="closeToolsModal();openRandomManga()" class="btn-secondary"><i class="fa-solid fa-dice"></i><span>پیشنهاد شانسی</span></button>
+        <button type="button" onclick="closeToolsModal();if(typeof openAddMangaModal==='function')openAddMangaModal();else location.href='index.html'" class="btn-secondary"><i class="fa-solid fa-plus"></i><span>افزودن مانگا</span></button>
+        <button type="button" onclick="installBluApp()" class="btn-secondary"><i class="fa-solid fa-mobile-screen-button"></i><span>نصب اپلیکیشن</span></button>
+        <a href="admin.html" class="btn-secondary"><i class="fa-solid fa-wrench"></i><span>مدیریت چپترها</span></a>
+      </div>
+      <div style="padding-top:12px;border-top:1px solid var(--border-subtle);display:flex;flex-wrap:wrap;gap:10px;">
+        <button type="button" onclick="exportFullBackup()" class="btn-cta" style="flex:1;"><i class="fa-solid fa-download"></i><span>دانلود بکاپ JSON</span></button>
+        <label class="btn-secondary" style="flex:1;cursor:pointer;">
+          <i class="fa-solid fa-upload"></i><span>بازیابی بکاپ</span>
+          <input type="file" accept=".json" hidden onchange="importFullBackup(this.files[0])" />
+        </label>
+      </div>
+    </div>`;
+  el.addEventListener("click", closeToolsModal);
+  document.body.appendChild(el);
+  return el;
+}
+
+function openToolsModal() {
+  const el = ensureToolsModal();
+  const hist = getReadingHistory();
+  const totalCh = Object.values(getReadChaptersMap()).reduce((s, a) => s + a.length, 0);
+  el.querySelector("#tools-stats").innerHTML = `
+    <div style="padding:12px;border-radius:12px;background:var(--bg-void);border:1px solid var(--border-subtle);">
+      <div style="font-size:1.35rem;font-weight:900;color:#60a5fa;">${bookmarkedIds.length}</div>
+      <div style="font-size:.72rem;color:var(--text-secondary);">لیست مطالعه</div>
+    </div>
+    <div style="padding:12px;border-radius:12px;background:var(--bg-void);border:1px solid var(--border-subtle);">
+      <div style="font-size:1.35rem;font-weight:900;color:#fff;">${hist.length}</div>
+      <div style="font-size:.72rem;color:var(--text-secondary);">در حال مطالعه</div>
+    </div>
+    <div style="padding:12px;border-radius:12px;background:var(--bg-void);border:1px solid var(--border-subtle);">
+      <div style="font-size:1.35rem;font-weight:900;color:#fcd34d;">${totalCh}</div>
+      <div style="font-size:.72rem;color:var(--text-secondary);">چپتر خوانده‌شده</div>
+    </div>`;
+  el.classList.add("is-open");
+}
+function closeToolsModal() {
+  const el = document.getElementById("tools-modal");
+  if (el) el.classList.remove("is-open");
+}
+
+function exportFullBackup() {
+  const payload = {
+    version: 4,
+    exportedAt: new Date().toISOString(),
+    bookmarks: bookmarkedIds,
+    history: getReadingHistory(),
+    readChapters: getReadChaptersMap(),
+    customManga: mangaDatabase.filter(m => m.id >= 1000)
+  };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+  a.download = "blu-manga-backup.json";
+  a.click();
+  showToast("فایل بکاپ دانلود شد");
+}
+
+function importFullBackup(file) {
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (Array.isArray(d.bookmarks)) localStorage.setItem(BM_KEY, JSON.stringify(d.bookmarks));
+      if (Array.isArray(d.history)) localStorage.setItem(HIST_KEY, JSON.stringify(d.history));
+      if (d.readChapters) localStorage.setItem(READ_KEY, JSON.stringify(d.readChapters));
+      showToast("بکاپ بازیابی شد؛ در حال بازنشانی...");
+      setTimeout(() => location.reload(), 650);
+    } catch (e) {
+      showToast("فایل بکاپ معتبر نیست");
+    }
+  };
+  r.readAsText(file);
+}
+
+/* ---------- PWA Install & Scroll Progress ---------- */
+let _deferredPrompt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); _deferredPrompt = e; });
+function installBluApp() {
+  if (!_deferredPrompt) {
+    showToast("از منوی کروم (⋮) گزینه Add to Home screen را بزنید");
+    return;
+  }
+  _deferredPrompt.prompt();
+  _deferredPrompt.userChoice.finally(() => { _deferredPrompt = null; });
+}
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+}
+
+window.addEventListener("scroll", () => {
+  const h = document.documentElement;
+  const pct = (h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight)) * 100;
+  const bar = document.getElementById("scroll-bar");
+  if (bar) bar.style.width = Math.min(100, pct) + "%";
+}, { passive: true });
+
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openSpotlight(); }
+  else if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) { e.preventDefault(); openSpotlight(); }
+  else if (e.key === "Escape") { closeSpotlight(); closeToolsModal(); }
+});
