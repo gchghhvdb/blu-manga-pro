@@ -44,25 +44,8 @@
   },
   "6": {
     "slug": "vagabond",
-    "titles": {
-      "1": "شروع سفر (نمونه)"
-    },
-    "chapters": {
-      "1": [
-        "assets/panels/panel_1_1.jpg",
-        "assets/panels/panel_1_2.jpg",
-        "assets/panels/panel_1_3.jpg",
-        "assets/panels/panel_1_4.jpg",
-        "assets/panels/panel_1_5.jpg",
-        "assets/panels/panel_1_6.jpg",
-        "assets/panels/panel_1_7.jpg",
-        "assets/panels/panel_1_8.jpg",
-        "assets/panels/panel_1_9.jpg",
-        "assets/panels/panel_1_10.jpg",
-        "assets/panels/panel_1_11.jpg",
-        "assets/panels/panel_1_12.jpg"
-      ]
-    }
+    "titles": {},
+    "chapters": {}
   },
   "7": {
     "slug": "berserk",
