@@ -1315,3 +1315,34 @@ body::before {
   background: linear-gradient(180deg, rgba(7, 14, 34, 0.92), #020510);
   border-top: 1px solid rgba(147, 197, 253, 0.16);
 }
+
+/* ===== v5.1 Instant Seamless Hero Cover Wall (2 Tiny WebP Strips, Zero Reset) ===== */
+#lib-backdrop {
+  contain: strict;
+  transform: translateZ(0);
+}
+#lib-backdrop .lb-in {
+  opacity: 0.30;
+  gap: 12px;
+}
+#lib-backdrop .lb-strip {
+  width: clamp(105px, 24vw, 150px);
+  height: 2370px; /* exact 2x tile height (1185px * 2) for seamless infinite loop */
+  flex: none;
+  background-repeat: repeat-y;
+  background-size: 100% auto;
+  will-change: transform;
+  animation: wallScrollUp 32s linear infinite;
+}
+#lib-backdrop .lb-strip.is-even {
+  animation-name: wallScrollDown;
+  animation-duration: 38s;
+}
+@keyframes wallScrollUp {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(0, -1185px, 0); }
+}
+@keyframes wallScrollDown {
+  from { transform: translate3d(0, -1185px, 0); }
+  to   { transform: translate3d(0, 0, 0); }
+}
