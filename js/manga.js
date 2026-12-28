@@ -454,6 +454,53 @@ document.addEventListener("keydown", e => {
   else if (e.key === "Escape") closeProReader();
 });
 
+
+const PANEL_STRIPS = {
+  "1": ["assets/panels/panels-1-a.webp", "assets/panels/panels-1-b.webp"],
+  "11": ["assets/panels/panels-1-b.webp", "assets/panels/panels-1-a.webp"]
+};
+
+function applyDetailPanels(mangaId) {
+  const hero = document.getElementById("detail-hero");
+  const host = document.getElementById("detail-panels-in");
+  if (!hero || !host) return;
+  const key = String(mangaId);
+
+  if (PANEL_STRIPS[key]) {
+    const strips = PANEL_STRIPS[key];
+    const cols = window.innerWidth < 640 ? 4 : 6;
+    let html = "";
+    for (let c = 0; c < cols; c++) {
+      const src = strips[c % strips.length];
+      const offset = -(c * 170);
+      const cls = c % 3 === 2 ? "dp-strip is-slow" : (c % 2 ? "dp-strip is-even" : "dp-strip");
+      html += `<div class="${cls}" style="background-image:url('${src}');background-position:center ${offset}px"></div>`;
+    }
+    host.innerHTML = html;
+    hero.classList.add("has-panels");
+    return;
+  }
+
+  if (typeof PANEL_SETS !== "undefined" && Array.isArray(PANEL_SETS[key]) && PANEL_SETS[key].length) {
+    const urls = PANEL_SETS[key];
+    const cols = window.innerWidth < 640 ? 4 : 6;
+    let html = "";
+    for (let c = 0; c < cols; c++) {
+      html += `<div class="dp-col ${c % 2 ? "is-even" : ""}">`;
+      for (let i = 0; i < 8; i++) {
+        html += `<img src="${urls[(c * 5 + i * 7) % urls.length]}" alt="" decoding="async" loading="eager">`;
+      }
+      html += `</div>`;
+    }
+    host.innerHTML = html;
+    hero.classList.add("has-panels");
+    return;
+  }
+
+  hero.classList.remove("has-panels");
+  host.innerHTML = "";
+}
+
 /* ---------- Boot ---------- */
 document.addEventListener("DOMContentLoaded", () => {
   initDatabase();
@@ -465,6 +512,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.title = `${currentManga.titleFa} | بلو مانگا`;
   document.getElementById("detail-backdrop").style.backgroundImage = `url('${thumbUrl(currentManga.cover)}')`;
+  applyDetailPanels(activeMangaId);
   document.getElementById("d-cover").src = cv(currentManga.cover);
   document.getElementById("d-cover").alt = currentManga.titleFa;
   document.getElementById("d-status").textContent = currentManga.status || "";
