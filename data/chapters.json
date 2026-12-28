@@ -543,5 +543,38 @@
         "assets/panels/panel_1_12.jpg"
       ]
     }
+  },
+  "201": {
+    "slug": "legend-of-the-northern-blade",
+    "titles": {},
+    "chapters": {
+      "1": [
+        "chapters/legend-of-the-northern-blade/1/001.webp",
+        "chapters/legend-of-the-northern-blade/1/002.webp",
+        "chapters/legend-of-the-northern-blade/1/003.webp",
+        "chapters/legend-of-the-northern-blade/1/004.webp",
+        "chapters/legend-of-the-northern-blade/1/005.webp",
+        "chapters/legend-of-the-northern-blade/1/006.webp",
+        "chapters/legend-of-the-northern-blade/1/007.webp",
+        "chapters/legend-of-the-northern-blade/1/008.webp",
+        "chapters/legend-of-the-northern-blade/1/009.webp",
+        "chapters/legend-of-the-northern-blade/1/010.webp",
+        "chapters/legend-of-the-northern-blade/1/011.webp",
+        "chapters/legend-of-the-northern-blade/1/012.webp",
+        "chapters/legend-of-the-northern-blade/1/013.webp",
+        "chapters/legend-of-the-northern-blade/1/014.webp",
+        "chapters/legend-of-the-northern-blade/1/015.webp",
+        "chapters/legend-of-the-northern-blade/1/016.webp",
+        "chapters/legend-of-the-northern-blade/1/017.webp",
+        "chapters/legend-of-the-northern-blade/1/018.webp",
+        "chapters/legend-of-the-northern-blade/1/019.webp",
+        "chapters/legend-of-the-northern-blade/1/020.webp",
+        "chapters/legend-of-the-northern-blade/1/021.webp",
+        "chapters/legend-of-the-northern-blade/1/022.webp",
+        "chapters/legend-of-the-northern-blade/1/023.webp",
+        "chapters/legend-of-the-northern-blade/1/024.webp",
+        "chapters/legend-of-the-northern-blade/1/025.webp"
+      ]
+    }
   }
 }
