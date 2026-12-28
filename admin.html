@@ -217,12 +217,22 @@
         <span id="pages-count-badge" class="pill pill-brand">۰ صفحه</span>
       </div>
 
-      <label class="drop-zone" id="drop-zone">
-        <input id="pages-input" type="file" accept="image/*" multiple onchange="handleFilesSelected(this.files)" />
-        <i class="fa-solid fa-images" style="font-size:1.7rem;color:#60a5fa;margin-bottom:8px;display:block;" aria-hidden="true"></i>
-        <div style="font-weight:800;font-size:.92rem;color:var(--text-primary);">انتخاب عکس‌های صفحات از گالری یا فایل‌ها</div>
-        <div style="font-size:.76rem;color:var(--text-secondary);margin-top:4px;">چند تا عکس رو با هم انتخاب کن؛ خودکار به ترتیب عددی مرتب می‌شن</div>
-      </label>
+      <div id="drop-zone" class="drop-zone" style="cursor:default;padding:18px 14px;display:flex;flex-direction:column;gap:12px;">
+        <div style="font-weight:800;font-size:.9rem;color:var(--text-primary);">روش انتخاب صفحات چپتر</div>
+        <div class="admin-grid-2">
+          <label class="btn-secondary" style="position:relative;cursor:pointer;min-height:54px;justify-content:center;gap:8px;border-color:rgba(96,165,250,.4);background:rgba(59,130,246,.1);">
+            <input id="pages-input" type="file" accept="image/*" multiple onchange="handleFilesSelected(this.files)" style="position:absolute;inset:0;opacity:0;cursor:pointer;" />
+            <i class="fa-solid fa-images" style="color:#60a5fa;" aria-hidden="true"></i>
+            <span>انتخاب عکس از گالری</span>
+          </label>
+          <label class="btn-secondary" style="position:relative;cursor:pointer;min-height:54px;justify-content:center;gap:8px;border-color:rgba(168,85,247,.45);background:rgba(168,85,247,.12);">
+            <input id="archive-input" type="file" accept=".zip,.cbz,.pdf,application/pdf,application/zip,application/x-zip-compressed" onchange="handleArchiveSelected(this.files)" style="position:absolute;inset:0;opacity:0;cursor:pointer;" />
+            <i class="fa-solid fa-file-zipper" style="color:#c084fc;" aria-hidden="true"></i>
+            <span>آپلود فایل (ZIP / CBZ / PDF)</span>
+          </label>
+        </div>
+        <div style="font-size:.74rem;color:var(--text-secondary);">فایل زیپ، CBZ یا PDF چپتر رو یکجا انتخاب کن تا همه صفحات خودکار استخراج و مرتب بشن</div>
+      </div>
 
       <label class="toggle-row">
         <input id="opt-webp" type="checkbox" checked />
@@ -282,6 +292,7 @@
   <script src="js/covers.js"></script>
   <script src="js/data.js"></script>
   <script src="js/common.js?v=5"></script>
-  <script src="js/admin.js?v=8"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+  <script src="js/admin.js?v=9"></script>
 </body>
 </html>
