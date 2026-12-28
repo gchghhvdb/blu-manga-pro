@@ -1,17 +1,14 @@
 
 function buildHeroBackdropWall() {
   const host = document.getElementById("lib-backdrop-in");
-  if (!host || !mangaDatabase.length) return;
+  if (!host || host.dataset.built === "1") return;
+  host.dataset.built = "1";
   const cols = window.innerWidth < 640 ? 4 : 6;
   let html = "";
   for (let c = 0; c < cols; c++) {
-    html += '<div class="lb-col">';
-    for (let r = 0; r < 6; r++) {
-      const pool = mangaDatabase.slice(0, 8);
-      const m = pool[(c * 2 + r) % pool.length];
-      html += `<img src="${thumbUrl(m.cover)}" alt="" loading="eager" fetchpriority="high" decoding="sync" />`;
-    }
-    html += "</div>";
+    const src = c % 2 === 0 ? "assets/thumbs/wall-a.webp" : "assets/thumbs/wall-b.webp";
+    const offset = -(c * 140);
+    html += `<div class="lb-strip ${c % 2 ? "is-even" : ""}" style="background-image:url('${src}');background-position:center ${offset}px"></div>`;
   }
   host.innerHTML = html;
 }
@@ -117,7 +114,6 @@ function toggleHeroPause() {
 
 function changeHeroSlide(dir) {
   heroIdx = (heroIdx + dir + featuredList.length) % featuredList.length;
-  buildHeroBackdropWall();
   renderHero();
 }
 function setHeroSlide(i) {
@@ -394,6 +390,7 @@ function saveCustomManga() {
 document.addEventListener("DOMContentLoaded", () => {
   initDatabase();
   featuredList = [...mangaDatabase].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 5);
+  buildHeroBackdropWall();
   renderHero();
   renderContinueReading();
   renderRankedRail();
