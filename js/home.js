@@ -329,7 +329,6 @@ async function renderLatestUpdates() {
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
           <span class="pill pill-accent" style="font-size:.68rem;padding:2px 8px;">چپتر ${latestCh}</span>
           ${workTypePillHtml(m)}
-          <span class="pill" style="font-size:.68rem;padding:2px 8px;">${totalCh} چپتر موجود</span>
         </div>
         <p style="font-size:.74rem;color:var(--text-secondary);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.author}</p>
       </div>
