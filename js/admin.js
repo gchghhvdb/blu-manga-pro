@@ -966,6 +966,62 @@ async function uploadBackgroundToGithub() {
 
 /* ---------- Manage Manga Catalog (Add New Manga + Delete Manga directly in js/data.js) ---------- */
 let newMangaCoverFile = null;
+let editingMangaId = null;
+
+function startEditManga(mangaId) {
+  const m = mangaDatabase.find(x => x.id === mangaId);
+  if (!m) return;
+  editingMangaId = m.id;
+  newMangaCoverFile = null;
+  document.getElementById("new-mg-cover-input").value = "";
+
+  const prev = document.getElementById("new-mg-cover-prev");
+  const icon = document.getElementById("new-mg-cover-icon");
+  prev.src = cv(m.cover);
+  prev.style.display = "block";
+  icon.style.display = "none";
+
+  document.getElementById("new-mg-fa").value = m.titleFa || "";
+  document.getElementById("new-mg-en").value = m.titleEn || "";
+  document.getElementById("new-mg-jp").value = m.jpTitle || "";
+  document.getElementById("new-mg-author").value = m.author || "";
+  document.getElementById("new-mg-type").value = workType(m);
+  document.getElementById("new-mg-status").value = ["در حال انتشار", "پایان یافته", "متوقف"].includes(m.status) ? m.status : "در حال انتشار";
+  const genreSel = document.getElementById("new-mg-genre");
+  if (genreSel && Array.from(genreSel.options).some(o => o.value === m.mainGenre)) {
+    genreSel.value = m.mainGenre;
+  }
+  document.getElementById("new-mg-year").value = m.year || 2025;
+  document.getElementById("new-mg-rating").value = m.rating || 9.0;
+  document.getElementById("new-mg-syn").value = m.synopsis || "";
+  document.getElementById("new-mg-quote").value = m.quote || "";
+
+  document.getElementById("mg-form-badge").textContent = "✎";
+  document.getElementById("mg-form-title").textContent = `ویرایش اثر: ${m.titleFa}`;
+  document.getElementById("btn-add-manga-lbl").textContent = "ذخیره تغییرات روی گیت‌هاب";
+  document.getElementById("btn-cancel-edit").style.display = "inline-flex";
+  document.getElementById("mg-form-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function cancelEditManga() {
+  editingMangaId = null;
+  newMangaCoverFile = null;
+  ["new-mg-fa", "new-mg-en", "new-mg-jp", "new-mg-author", "new-mg-syn", "new-mg-quote"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  document.getElementById("new-mg-year").value = "2025";
+  document.getElementById("new-mg-rating").value = "9.0";
+  document.getElementById("new-mg-type").value = "manga";
+  document.getElementById("new-mg-cover-input").value = "";
+  document.getElementById("new-mg-cover-prev").style.display = "none";
+  document.getElementById("new-mg-cover-icon").style.display = "block";
+
+  document.getElementById("mg-form-badge").textContent = "+";
+  document.getElementById("mg-form-title").textContent = "افزودن مانگا یا مانهوای جدید";
+  document.getElementById("btn-add-manga-lbl").textContent = "افزودن اثر و انتشار روی گیت‌هاب";
+  document.getElementById("btn-cancel-edit").style.display = "none";
+}
 
 function handleNewMangaCover(fileList) {
   if (!fileList || !fileList.length) return;
@@ -1109,10 +1165,12 @@ async function addNewMangaToGithub() {
   btn.disabled = true;
 
   try {
-    const nextId = Math.max(200, ...mangaDatabase.map(m => Number(m.id) || 0)) + 1;
-    const slug = slugifyManga({ id: nextId, titleEn });
+    const isEditing = editingMangaId !== null;
+    const existing = isEditing ? mangaDatabase.find(x => x.id === editingMangaId) : null;
+    const targetId = existing ? existing.id : (Math.max(200, ...mangaDatabase.map(m => Number(m.id) || 0)) + 1);
+    const slug = slugifyManga({ id: targetId, titleEn });
     const filesToCommit = [];
-    let coverFileName = "446996.jpg";
+    let coverFileName = existing ? existing.cover : "446996.jpg";
 
     if (newMangaCoverFile) {
       setMgProgress(true, "تبدیل کاور به WebP سبک...", 25);
@@ -1132,54 +1190,57 @@ async function addNewMangaToGithub() {
 
     const genre = document.getElementById("new-mg-genre").value;
     const workTypeVal = document.getElementById("new-mg-type")?.value || "manga";
-    const newItem = {
-      id: nextId,
+    const entryObj = {
+      ...(existing || {}),
+      id: targetId,
       type: workTypeVal,
       cover: coverFileName,
       titleFa,
       titleEn,
       jpTitle: (document.getElementById("new-mg-jp").value || "").trim(),
       author: (document.getElementById("new-mg-author").value || "").trim() || "نامشخص",
-      magazine: "بلو مانگا",
+      magazine: (existing && existing.magazine) || "بلو مانگا",
       year: Number(document.getElementById("new-mg-year").value) || new Date().getFullYear(),
       status: document.getElementById("new-mg-status").value || "در حال انتشار",
       rating: Number(document.getElementById("new-mg-rating").value) || 9.0,
-      chaptersCount: 1,
+      chaptersCount: (existing && existing.chaptersCount) || 1,
       mainGenre: genre,
-      genres: [genre],
-      synopsis: (document.getElementById("new-mg-syn").value || "").trim() || "داستان این مانگا به‌زودی تکمیل می‌شود.",
+      genres: Array.from(new Set([genre, ...((existing && existing.genres) ? existing.genres.filter(g => g !== existing.mainGenre) : [])])),
+      synopsis: (document.getElementById("new-mg-syn").value || "").trim() || "داستان این اثر به‌زودی تکمیل می‌شود.",
       quote: (document.getElementById("new-mg-quote").value || "").trim() || "«آغاز یک ماجراجویی تازه...»",
-      samplePages: ["panel_1_1.jpg", "panel_1_2.jpg", "panel_1_3.jpg"],
-      comments: []
+      samplePages: (existing && existing.samplePages) || ["panel_1_1.jpg", "panel_1_2.jpg", "panel_1_3.jpg"],
+      comments: (existing && existing.comments) || []
     };
 
-    const updatedList = [newItem, ...mangaDatabase];
-    setMgProgress(true, "در حال افزودن کاور به دیوار پس‌زمینه صفحه اصلی...", 72);
-    try {
-      const wallBlobs = await rebuildHomeWallBlobs(cfg, updatedList, newMangaCoverFile);
-      wallBlobs.forEach(b => filesToCommit.push(b));
-    } catch (e) {}
+    const updatedList = existing
+      ? mangaDatabase.map(x => (x.id === existing.id ? entryObj : x))
+      : [entryObj, ...mangaDatabase];
+
+    if (!existing || newMangaCoverFile) {
+      setMgProgress(true, "در حال بروزرسانی دیوار پس‌زمینه صفحه اصلی...", 72);
+      try {
+        const wallBlobs = await rebuildHomeWallBlobs(cfg, updatedList, newMangaCoverFile);
+        wallBlobs.forEach(b => filesToCommit.push(b));
+      } catch (e) {}
+    }
+
     setMgProgress(true, "در حال ثبت در js/data.js روی گیت‌هاب...", 86);
     const dataJsSha = await ghCreateBlob(cfg, utf8ToBase64(serializeDataJs(updatedList)));
     filesToCommit.push({ path: "js/data.js", sha: dataJsSha });
 
-    await ghCommitMultipleFiles(cfg, filesToCommit, `Add new manga: ${titleEn}`);
+    await ghCommitMultipleFiles(
+      cfg,
+      filesToCommit,
+      existing ? `Update manga: ${titleEn}` : `Add new manga: ${titleEn}`
+    );
 
     mangaDatabase = updatedList;
     persistDatabase();
     refreshAllMangaSelectors();
+    cancelEditManga();
 
-    // Reset form
-    ["new-mg-fa", "new-mg-en", "new-mg-jp", "new-mg-author", "new-mg-syn", "new-mg-quote"].forEach(id => {
-      document.getElementById(id).value = "";
-    });
-    newMangaCoverFile = null;
-    document.getElementById("new-mg-cover-input").value = "";
-    document.getElementById("new-mg-cover-prev").style.display = "none";
-    document.getElementById("new-mg-cover-icon").style.display = "block";
-
-    setMgProgress(true, `مانگای «${titleFa}» با موفقیت به سایت اضافه شد!`, 100);
-    showToast(`«${titleFa}» روی گیت‌هاب منتشر شد!`);
+    setMgProgress(true, existing ? `تغییرات «${titleFa}» ذخیره شد!` : `«${titleFa}» با موفقیت به سایت اضافه شد!`, 100);
+    showToast(existing ? `تغییرات «${titleFa}» روی گیت‌هاب ذخیره شد!` : `«${titleFa}» روی گیت‌هاب منتشر شد!`);
   } catch (err) {
     setMgProgress(true, err.message || "خطا در افزودن مانگا", 0);
     showToast("ثبت مانگا ناموفق بود");
@@ -1208,7 +1269,7 @@ function renderManageMangaList() {
         </div>
       </div>
       <div style="display:flex;gap:6px;flex:none;">
-        <a href="manga.html?id=${m.id}" class="btn-secondary" style="min-height:34px;padding:0 10px;font-size:.74rem;">مشاهده</a>
+        <button type="button" onclick="startEditManga(${m.id})" class="btn-secondary" style="min-height:34px;padding:0 10px;font-size:.74rem;color:#93c5fd;">ویرایش</button>
         <button type="button" onclick="deleteMangaFromGithub(${m.id})" class="btn-secondary" style="min-height:34px;padding:0 10px;font-size:.74rem;color:#fca5a5;">حذف</button>
       </div>
     </div>
