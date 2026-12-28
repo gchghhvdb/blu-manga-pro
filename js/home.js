@@ -379,8 +379,7 @@ function renderArchive() {
         <div class="poster-frame">
           <img src="${cv(m.cover)}" alt="${m.titleFa}" loading="lazy" decoding="async" />
           <div class="poster-fade"></div>
-          ${workType(m) !== "manga" ? `<span class="card-type-badge is-${workType(m)}">${workTypeLabel(m)}</span>` : ""}
-        <span class="card-badge-top">★ ${m.rating}</span>
+          <span class="card-type-badge is-${workType(m)}">${workTypeLabel(m)}</span>
           <button type="button" onclick="toggleBookmark(${m.id}, event)" class="card-bm-btn ${saved ? "is-saved" : ""}" aria-label="${saved ? "حذف از لیست" : "افزودن به لیست"}">
             <i class="${saved ? "fa-solid" : "fa-regular"} fa-bookmark" aria-hidden="true"></i>
           </button>
