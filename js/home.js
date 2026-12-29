@@ -33,6 +33,7 @@ let activeGenre = "all";
 let bookmarkOnly = false;
 let archiveView = "grid";
 let activeDay = (new Date().getDay() + 1) % 7;
+let REAL_LATEST_CHAPTER = {};
 
 /* ---------- 1. Cinema Hero (Silky Crossfade + Glide, Swipeable, Hover-Gated 3D Tilt) ---------- */
 function decodeHeroCover(src, timeoutMs = 360) {
@@ -292,6 +293,16 @@ async function renderLatestUpdates() {
         latestTs = ts;
       }
     });
+    if (hasRealUpload) {
+      const realKeys = chKeys.filter(k => {
+        const v = cfg.chapters[k];
+        return !Array.isArray(v) || v.some(p => String(p).startsWith("chapters/"));
+      });
+      if (realKeys.length) {
+        const maxReal = realKeys.reduce((a, b) => (Number(b) > Number(a) ? b : a), realKeys[0]);
+        REAL_LATEST_CHAPTER[String(m.id)] = maxReal;
+      }
+    }
     const sortTs = Math.max(latestTs, Number(cfg.updatedAt || 0));
     entries.push({
       manga: m,
@@ -312,6 +323,8 @@ async function renderLatestUpdates() {
   // If real uploads exist, show real uploads first (up to 8); otherwise show whatever is in chapters.json
   const realOnly = entries.filter(e => e.hasRealUpload);
   const shown = (realOnly.length ? realOnly : entries).slice(0, 8);
+
+  renderArchive();
 
   if (!shown.length) {
     box.innerHTML = `<div style="grid-column:1/-1;padding:24px;text-align:center;color:var(--text-secondary);font-size:.86rem;">هنوز چپتری آپلود نشده است.</div>`;
@@ -446,16 +459,14 @@ function renderArchive() {
   }
 
   grid.innerHTML = list.map(m => {
-    const saved = bookmarkedIds.includes(m.id);
+    const latestCh = REAL_LATEST_CHAPTER[String(m.id)];
     return `
-      <article class="archive-card" onclick="location.href='manga.html?id=${m.id}&tab=info'">
+      <article class="manga-card" onclick="location.href='manga.html?id=${m.id}&tab=info'">
         <div class="poster-frame">
           <img src="${cv(m.cover)}" alt="${m.titleFa}" loading="lazy" decoding="async" />
           <div class="poster-fade"></div>
           <span class="card-type-badge is-${workType(m)}">${workTypeLabel(m)}</span>
-          <button type="button" onclick="toggleBookmark(${m.id}, event)" class="card-bm-btn ${saved ? "is-saved" : ""}" aria-label="${saved ? "حذف از لیست" : "افزودن به لیست"}">
-            <i class="${saved ? "fa-solid" : "fa-regular"} fa-bookmark" aria-hidden="true"></i>
-          </button>
+          ${latestCh ? `<span class="card-ch-badge">چپتر ${latestCh}</span>` : ""}
         </div>
         <h3 class="card-title">${m.titleFa}</h3>
         <p class="card-meta">${m.mainGenre} · ${m.year}</p>
