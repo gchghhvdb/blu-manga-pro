@@ -2600,6 +2600,16 @@
         "chapters/the-beginning-after-the-end/10/005.jpg",
         "chapters/the-beginning-after-the-end/10/006.webp",
         "chapters/the-beginning-after-the-end/10/007.jpg"
+      ],
+      "11": [
+        "chapters/the-beginning-after-the-end/11/001.webp",
+        "chapters/the-beginning-after-the-end/11/002.jpg",
+        "chapters/the-beginning-after-the-end/11/003.jpg",
+        "chapters/the-beginning-after-the-end/11/004.jpg",
+        "chapters/the-beginning-after-the-end/11/005.jpg",
+        "chapters/the-beginning-after-the-end/11/006.jpg",
+        "chapters/the-beginning-after-the-end/11/007.jpg",
+        "chapters/the-beginning-after-the-end/11/008.jpg"
       ]
     },
     "dates": {
@@ -2612,8 +2622,9 @@
       "7": 1798540695489,
       "8": 1798540704640,
       "9": 1798540715734,
-      "10": 1798540727978
+      "10": 1798540727978,
+      "11": 1798554209653
     },
-    "updatedAt": 1798540727978
+    "updatedAt": 1798554209653
   }
 }
