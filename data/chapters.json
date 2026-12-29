@@ -2784,6 +2784,25 @@
         "chapters/the-beginning-after-the-end/24/010.webp",
         "chapters/the-beginning-after-the-end/24/011.webp",
         "chapters/the-beginning-after-the-end/24/012.webp"
+      ],
+      "25": [
+        "chapters/the-beginning-after-the-end/25/001.webp",
+        "chapters/the-beginning-after-the-end/25/002.webp",
+        "chapters/the-beginning-after-the-end/25/003.webp",
+        "chapters/the-beginning-after-the-end/25/004.webp",
+        "chapters/the-beginning-after-the-end/25/005.webp",
+        "chapters/the-beginning-after-the-end/25/006.webp",
+        "chapters/the-beginning-after-the-end/25/007.webp",
+        "chapters/the-beginning-after-the-end/25/008.jpg",
+        "chapters/the-beginning-after-the-end/25/009.webp",
+        "chapters/the-beginning-after-the-end/25/010.webp",
+        "chapters/the-beginning-after-the-end/25/011.webp",
+        "chapters/the-beginning-after-the-end/25/012.webp",
+        "chapters/the-beginning-after-the-end/25/013.webp",
+        "chapters/the-beginning-after-the-end/25/014.webp",
+        "chapters/the-beginning-after-the-end/25/015.webp",
+        "chapters/the-beginning-after-the-end/25/016.webp",
+        "chapters/the-beginning-after-the-end/25/017.webp"
       ]
     },
     "dates": {
@@ -2810,8 +2829,9 @@
       "21": 1798554938846,
       "22": 1798555013226,
       "23": 1798555108900,
-      "24": 1798555172571
+      "24": 1798555172571,
+      "25": 1798555257728
     },
-    "updatedAt": 1798555172571
+    "updatedAt": 1798555257728
   }
 }
