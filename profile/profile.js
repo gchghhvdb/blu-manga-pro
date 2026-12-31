@@ -492,14 +492,14 @@ function pfRender() {
           <div class="pf-avatar-ring">
             <div class="pf-avatar-fallback"><i class="fa-regular fa-user"></i></div>
           </div>
-          <h1 class="pf-name">${hasNext ? "برای مطالعه وارد حسابت شو" : "حساب کاربری بلو مانگا"}</h1>
-          <p class="pf-sub">${hasNext ? "پس از ورود یا ثبت‌نام رایگان، مستقیم به صفحه همان مانگا برمی‌گردی." : "برای مطالعه تمام مانگاها و ذخیره ابری لیست مطالعه وارد حسابت شو."}</p>
+          <h1 class="pf-name">${hasNext ? "برای مطالعه وارد حسابت شو" : "حساب کاربری"}</h1>
+          <p class="pf-sub">${hasNext ? "پس از ورود یا ثبت‌نام، مستقیم به صفحه همان مانگا برمی‌گردی." : "برای مطالعه تمام مانگاها و ذخیره ابری لیست مطالعه وارد حسابت شو."}</p>
         </div>
         <div class="pf-body" style="padding-top:4px;">
           ${pfSignupNotice ? `<div style="padding:12px 14px;border-radius:14px;background:rgba(16,185,129,0.14);border:1px solid rgba(52,211,153,0.35);color:#a7f3d0;font-size:.82rem;line-height:1.7;">${pfEsc(pfSignupNotice)}</div>` : ""}
           <div class="pf-auth-switch">
             <button type="button" class="pf-auth-tab ${pfAuthMode === "login" ? "is-active" : ""}" onclick="pfSwitchAuthMode('login')">ورود</button>
-            <button type="button" class="pf-auth-tab ${pfAuthMode === "signup" ? "is-active" : ""}" onclick="pfSwitchAuthMode('signup')">ثبت‌نام رایگان</button>
+            <button type="button" class="pf-auth-tab ${pfAuthMode === "signup" ? "is-active" : ""}" onclick="pfSwitchAuthMode('signup')">ثبت‌نام</button>
           </div>
           <form class="pf-form" onsubmit="pfHandleAuthSubmit(event)">
             ${pfAuthMode === "signup" ? `
@@ -584,7 +584,7 @@ function pfRender() {
             : `<div class="pf-empty">اعلان جدیدی نداری—همه چپترهای آثارت رو خوندی!</div>`}
         </div>
       </section>`;
-  } else {
+  } else if (loggedIn) {
     mainSection = `
       <section class="pf-card">
         <div class="pf-body">
