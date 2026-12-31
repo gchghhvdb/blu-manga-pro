@@ -124,7 +124,7 @@ const GISCUS_CFG = {
   repo: "gchghhvdb/blu-manga-pro",
   repoId: "R_kgDOWlMXqw",
   category: "General",
-  categoryId: "" // پس از فعال کردن Discussions در تنظیمات گیت‌هاب، شناسه دسته را اینجا قرار دهید
+  categoryId: "DIC_kwDOWlMXq84DO2O4"
 };
 
 let _giscusLoadedFor = null;
@@ -314,6 +314,7 @@ function commentKey() { return "blueManga_comments_" + activeMangaId; }
 function getComments() { try { return JSON.parse(localStorage.getItem(commentKey()) || "[]"); } catch (e) { return []; } }
 
 function renderComments() {
+  loadGiscusComments(currentManga);
   const list = getComments();
   const cnt = document.getElementById("tab-comments-count");
   if (cnt) cnt.textContent = String(list.length);
