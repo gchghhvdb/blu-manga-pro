@@ -110,19 +110,41 @@ function applyHeroAccentFromCover(coverSrc) {
   img.onload = () => {
     try {
       const c = document.createElement("canvas");
-      c.width = 28; c.height = 28;
+      c.width = 36; c.height = 36;
       const ctx = c.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0, 28, 28);
-      const data = ctx.getImageData(0, 0, 28, 28).data;
-      let bestH = 217, bestS = 88, bestScore = -1;
+      ctx.drawImage(img, 0, 0, 36, 36);
+      const data = ctx.getImageData(0, 0, 36, 36).data;
+      // 18-bucket weighted hue histogram (sums area * saturation so 1 stray skin/accent pixel can never hijack the cover!)
+      const BUCKETS = 18;
+      const weights = new Float64Array(BUCKETS);
+      const hueSin = new Float64Array(BUCKETS);
+      const hueCos = new Float64Array(BUCKETS);
+      const satSum = new Float64Array(BUCKETS);
       for (let i = 0; i < data.length; i += 4) {
         const [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
-        if (l < 16 || l > 82 || s < 22) continue;
-        const score = s * 1.8 + (100 - Math.abs(l - 50));
-        if (score > bestScore) { bestScore = score; bestH = h; bestS = s; }
+        if (l < 12 || l > 90 || s < 14) continue;
+        const b = Math.floor(((h % 360) + 360) % 360 / (360 / BUCKETS)) % BUCKETS;
+        // Gently de-emphasize pale skin-tone pixels unless they dominate the whole cover
+        const skinPenalty = (h >= 16 && h <= 44 && s < 55 && l > 52) ? 0.35 : 1.0;
+        const w = (s * 0.85 + 15) * (1 - Math.abs(l - 55) / 110) * skinPenalty;
+        const rad = (h * Math.PI) / 180;
+        weights[b] += w;
+        hueSin[b] += Math.sin(rad) * w;
+        hueCos[b] += Math.cos(rad) * w;
+        satSum[b] += s * w;
+      }
+      let winB = -1, maxW = 0;
+      for (let b = 0; b < BUCKETS; b++) {
+        if (weights[b] > maxW) { maxW = weights[b]; winB = b; }
+      }
+      let bestH = 217, bestS = 84;
+      if (winB >= 0 && maxW > 0) {
+        bestH = (Math.atan2(hueSin[winB], hueCos[winB]) * 180) / Math.PI;
+        if (bestH < 0) bestH += 360;
+        bestS = satSum[winB] / maxW;
       }
       // Build rich, vivid dual-tone gradient: bright vivid highlight -> deeper hue-shifted companion
-      const sat = Math.min(94, Math.max(76, bestS));
+      const sat = Math.min(92, Math.max(72, bestS + 14));
       const palette = {
         c1: hslToCss(bestH, sat, 54),
         c2: hslToCss(bestH + 22, Math.min(96, sat + 4), 40),

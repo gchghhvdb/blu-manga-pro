@@ -63,35 +63,54 @@ function applyAdaptiveAccentColor(imgEl) {
   const extract = () => {
     try {
       const c = document.createElement("canvas");
-      c.width = 24; c.height = 24;
+      c.width = 36; c.height = 36;
       const ctx = c.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(imgEl, 0, 0, 24, 24);
-      const data = ctx.getImageData(0, 0, 24, 24).data;
-      let bestR = 59, bestG = 130, bestB = 246, bestScore = -1;
+      ctx.drawImage(imgEl, 0, 0, 36, 36);
+      const data = ctx.getImageData(0, 0, 36, 36).data;
+      const BUCKETS = 18;
+      const weights = new Float64Array(BUCKETS);
+      const hueSin = new Float64Array(BUCKETS);
+      const hueCos = new Float64Array(BUCKETS);
+      const satSum = new Float64Array(BUCKETS);
       for (let i = 0; i < data.length; i += 4) {
-        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
         const max = Math.max(r, g, b), min = Math.min(r, g, b);
-        const sat = max === 0 ? 0 : (max - min) / max;
-        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-        if (lum < 0.18 || lum > 0.88) continue;
-        const score = sat * 1.4 + (1 - Math.abs(lum - 0.52));
-        if (score > bestScore) { bestScore = score; bestR = r; bestG = g; bestB = b; }
+        const l = ((max + min) / 2) * 100;
+        let h = 0, s = 0;
+        if (max !== min) {
+          const d = max - min;
+          s = (l > 50 ? d / (2 - max - min) : d / (max + min)) * 100;
+          if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+          else if (max === g) h = ((b - r) / d + 2) * 60;
+          else h = ((r - g) / d + 4) * 60;
+        }
+        if (l < 12 || l > 90 || s < 14) continue;
+        const bk = Math.floor(((h % 360) + 360) % 360 / (360 / BUCKETS)) % BUCKETS;
+        const skinPenalty = (h >= 16 && h <= 44 && s < 55 && l > 52) ? 0.35 : 1.0;
+        const w = (s * 0.85 + 15) * (1 - Math.abs(l - 55) / 110) * skinPenalty;
+        const rad = (h * Math.PI) / 180;
+        weights[bk] += w;
+        hueSin[bk] += Math.sin(rad) * w;
+        hueCos[bk] += Math.cos(rad) * w;
+        satSum[bk] += s * w;
       }
-      // Boost brightness slightly so button text stays crisp on OLED dark
-      const r = Math.min(245, Math.round(bestR * 0.92 + 24));
-      const g = Math.min(245, Math.round(bestG * 0.92 + 24));
-      const b = Math.min(245, Math.round(bestB * 0.92 + 24));
-      const rDeep = Math.max(20, Math.round(r * 0.72));
-      const gDeep = Math.max(20, Math.round(g * 0.72));
-      const bDeep = Math.max(20, Math.round(b * 0.72));
-      const rSoft = Math.min(255, Math.round(r + (255 - r) * 0.45));
-      const gSoft = Math.min(255, Math.round(g + (255 - g) * 0.45));
-      const bSoft = Math.min(255, Math.round(b + (255 - b) * 0.45));
-      hero.style.setProperty("--work-accent", `rgb(${r}, ${g}, ${b})`);
-      hero.style.setProperty("--work-accent-deep", `rgb(${rDeep}, ${gDeep}, ${bDeep})`);
-      hero.style.setProperty("--work-accent-soft", `rgb(${rSoft}, ${gSoft}, ${bSoft})`);
-      hero.style.setProperty("--work-accent-glow", `rgba(${r}, ${g}, ${b}, 0.5)`);
-      hero.style.setProperty("--work-accent-border", `rgba(${r}, ${g}, ${b}, 0.42)`);
+      let winB = -1, maxW = 0;
+      for (let bk = 0; bk < BUCKETS; bk++) {
+        if (weights[bk] > maxW) { maxW = weights[bk]; winB = bk; }
+      }
+      let bestH = 217, bestS = 84;
+      if (winB >= 0 && maxW > 0) {
+        bestH = (Math.atan2(hueSin[winB], hueCos[winB]) * 180) / Math.PI;
+        if (bestH < 0) bestH += 360;
+        bestS = satSum[winB] / maxW;
+      }
+      const sat = Math.min(92, Math.max(72, bestS + 14));
+      const h2 = (bestH + 22) % 360;
+      hero.style.setProperty("--work-accent", `hsl(${bestH.toFixed(0)}, ${sat.toFixed(0)}%, 54%)`);
+      hero.style.setProperty("--work-accent-deep", `hsl(${h2.toFixed(0)}, ${Math.min(96, sat + 4).toFixed(0)}%, 40%)`);
+      hero.style.setProperty("--work-accent-soft", `hsl(${bestH.toFixed(0)}, ${sat.toFixed(0)}%, 76%)`);
+      hero.style.setProperty("--work-accent-glow", `hsla(${bestH.toFixed(0)}, ${sat.toFixed(0)}%, 52%, 0.56)`);
+      hero.style.setProperty("--work-accent-border", `hsla(${bestH.toFixed(0)}, ${sat.toFixed(0)}%, 58%, 0.45)`);
       hero.classList.add("has-adaptive-accent");
     } catch (e) {}
   };
