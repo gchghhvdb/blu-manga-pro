@@ -1,4 +1,4 @@
-// Blu Manga — User Profile, Supabase Auth & Cloud Sync (profile/profile.js)
+// Blu Manga — User Profile, Supabase Auth, Email-Confirm Auto-Login & Cloud Sync (profile/profile.js)
 const PF_SB_URL = "https://heozduhefvdrbqutcigx.supabase.co";
 const PF_SB_KEY = "sb_publishable_lgKxpuF3aYr-WeBQAYLPGA_k7axljBm";
 const PF_AUTH_KEY = "bluManga_auth_session_v1";
@@ -10,6 +10,8 @@ let pfActiveTab = "overview"; // overview | edit | notifs
 let pfAuthMode = "login"; // login | signup
 let pfSelectedAvatar = "";
 let pfNotifs = [];
+let pfChaptersData = {};
+let pfSignupNotice = "";
 
 function pfEsc(s) {
   return String(s == null ? "" : s)
@@ -32,6 +34,46 @@ function pfSaveSession(sess) {
   } catch (e) {}
 }
 
+function pfGetNextUrl() {
+  try {
+    const next = new URLSearchParams(location.search).get("next") || "";
+    if (next && !next.startsWith("http") && !next.startsWith("//")) return next;
+  } catch (e) {}
+  return "";
+}
+
+async function pfLoadChaptersData() {
+  try {
+    const res = await fetch("data/chapters.json", { cache: "no-store" });
+    if (res.ok) pfChaptersData = await res.json();
+  } catch (e) { pfChaptersData = {}; }
+}
+
+async function pfHandleEmailConfirmHash() {
+  const hash = window.location.hash || "";
+  if (!hash.includes("access_token=")) return false;
+  try {
+    const params = new URLSearchParams(hash.replace(/^#/, ""));
+    const access_token = params.get("access_token");
+    const refresh_token = params.get("refresh_token") || "";
+    const expires_in = Number(params.get("expires_in") || 3600);
+    if (!access_token) return false;
+    const res = await fetch(`${PF_SB_URL}/auth/v1/user`, {
+      headers: { apikey: PF_SB_KEY, Authorization: `Bearer ${access_token}` }
+    });
+    if (!res.ok) return false;
+    const user = await res.json();
+    pfSaveSession({
+      access_token,
+      refresh_token,
+      expires_at: Math.floor(Date.now() / 1000) + expires_in,
+      user
+    });
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    return true;
+  } catch (e) { return false; }
+}
+
 function pfGetRank(totalCh) {
   if (totalCh >= 100) return { label: "افسانه بلو مانگا", icon: "fa-crown" };
   if (totalCh >= 35) return { label: "اوتاکوی حرفه‌ای", icon: "fa-fire" };
@@ -40,13 +82,12 @@ function pfGetRank(totalCh) {
 }
 
 function pfAvatarGallery() {
-  // Use existing local covers from the library so avatars load instantly without external CDNs!
   const picks = (typeof mangaDatabase !== "undefined" ? mangaDatabase : []).slice(0, 8);
   return picks.map(m => ({ label: m.titleFa, url: cv(m.cover) }));
 }
 
 async function pfRefreshIfNeeded() {
-  if (!pfSession || !pfSession.refresh_token) return false;
+  if (!pfSession || !pfSession.refresh_token) return Boolean(pfSession && pfSession.access_token);
   const now = Math.floor(Date.now() / 1000);
   if (pfSession.expires_at && pfSession.expires_at - now > 120) return true;
   try {
@@ -91,7 +132,6 @@ async function pfFetchOrSyncCloudProfile() {
 
     if (Array.isArray(rows) && rows[0]) {
       pfProfile = rows[0];
-      // Merge cloud + local bookmarks & read chapters cleanly
       const mergedBm = Array.from(new Set([...(pfProfile.bookmarks || []), ...localBm]));
       const mergedRead = { ...(pfProfile.read_chapters || {}) };
       Object.keys(localRead).forEach(k => {
@@ -113,7 +153,6 @@ async function pfFetchOrSyncCloudProfile() {
         if (pfProfile.display_name) localStorage.setItem("blu_comment_name", pfProfile.display_name);
       } catch (e) {}
 
-      // Push merged progress back to cloud silently
       await pfUpsertCloudProfile({
         display_name: pfProfile.display_name || pfDefaultName(),
         avatar_url: pfProfile.avatar_url || "",
@@ -122,7 +161,6 @@ async function pfFetchOrSyncCloudProfile() {
         read_chapters: mergedRead
       });
     } else {
-      // First time: create cloud profile from local reading state
       const initial = {
         display_name: pfDefaultName(),
         avatar_url: "",
@@ -182,9 +220,9 @@ function pfBuildNotifications() {
   const readMap = getReadChaptersMap();
   const list = [];
 
-  Object.keys(MANGA_CHAPTERS || {}).forEach(idStr => {
+  Object.keys(pfChaptersData || {}).forEach(idStr => {
     const id = Number(idStr);
-    const cfg = MANGA_CHAPTERS[idStr];
+    const cfg = pfChaptersData[idStr];
     if (!cfg || !cfg.chapters) return;
     const m = mangaDatabase.find(x => x.id === id);
     if (!m) return;
@@ -192,7 +230,6 @@ function pfBuildNotifications() {
     if (!chNums.length) return;
     const latest = chNums[0];
     const readArr = readMap[String(id)] || [];
-    // Show latest chapter if bookmarked/reading OR if watchedIds is empty (show site's newest releases)
     if (watchedIds.size > 0 && !watchedIds.has(id)) return;
     if (readArr.includes(latest)) return;
     const key = `${id}-${latest}`;
@@ -217,14 +254,13 @@ function pfMarkAllNotifsRead() {
 
 function pfSwitchTab(tab) {
   pfActiveTab = tab;
-  if (tab === "edit") {
-    pfSelectedAvatar = pfProfile?.avatar_url || "";
-  }
+  if (tab === "edit") pfSelectedAvatar = pfProfile?.avatar_url || "";
   pfRender();
 }
 
 function pfSwitchAuthMode(mode) {
   pfAuthMode = mode;
+  pfSignupNotice = "";
   pfRender();
 }
 
@@ -242,13 +278,15 @@ async function pfHandleAuthSubmit(e) {
 
   try {
     if (pfAuthMode === "signup") {
+      const redirectTo = `${location.origin}/profile.html`;
       const res = await fetch(`${PF_SB_URL}/auth/v1/signup`, {
         method: "POST",
         headers: { apikey: PF_SB_KEY, "Content-Type": "application/json" },
         body: JSON.stringify({
           email,
           password,
-          data: { display_name: displayName || email.split("@")[0] }
+          data: { display_name: displayName || email.split("@")[0] },
+          options: { emailRedirectTo: redirectTo }
         })
       });
       const data = await res.json();
@@ -262,11 +300,16 @@ async function pfHandleAuthSubmit(e) {
         });
         await pfFetchOrSyncCloudProfile();
         pfBuildNotifications();
+        const nextUrl = pfGetNextUrl();
+        if (nextUrl) { location.href = nextUrl; return; }
         pfActiveTab = "overview";
         pfRender();
         showToast("حساب شما با موفقیت ساخته شد ✓");
       } else {
-        showToast("لینک تایید به ایمیل شما ارسال شد؛ پس از تایید وارد شوید.");
+        pfSignupNotice = `لینک تایید به ایمیل ${email} ارسال شد. لطفاً صندوق ایمیل (یا پوشه Spam) را باز کرده و روی لینک تایید بزنید، سپس وارد حسابتان شوید.`;
+        pfAuthMode = "login";
+        pfRender();
+        showToast("ایمیل تایید ارسال شد ✓");
       }
     } else {
       const res = await fetch(`${PF_SB_URL}/auth/v1/token?grant_type=password`, {
@@ -275,7 +318,13 @@ async function pfHandleAuthSubmit(e) {
         body: JSON.stringify({ email, password })
       });
       const data = await res.json();
-      if (!res.ok) throw new Error("ایمیل یا رمز عبور اشتباه است");
+      if (!res.ok) {
+        const msg = String(data.error_description || data.msg || "");
+        if (msg.toLowerCase().includes("confirm")) {
+          throw new Error("ابتدا ایمیل خود را از طریق لینک ارسال‌شده تایید کنید");
+        }
+        throw new Error("ایمیل یا رمز عبور اشتباه است");
+      }
       pfSaveSession({
         access_token: data.access_token,
         refresh_token: data.refresh_token,
@@ -284,6 +333,8 @@ async function pfHandleAuthSubmit(e) {
       });
       await pfFetchOrSyncCloudProfile();
       pfBuildNotifications();
+      const nextUrl = pfGetNextUrl();
+      if (nextUrl) { location.href = nextUrl; return; }
       pfActiveTab = "overview";
       pfRender();
       showToast("خوش آمدید ✓");
@@ -409,6 +460,7 @@ function pfRender() {
   const loggedIn = Boolean(pfSession && pfSession.user);
   const displayName = loggedIn ? (pfProfile?.display_name || pfDefaultName()) : "کاربر مهمان";
   const avatarUrl = loggedIn ? (pfProfile?.avatar_url || "") : "";
+  const hasNext = Boolean(pfGetNextUrl());
 
   const headerCard = loggedIn
     ? `
@@ -440,13 +492,14 @@ function pfRender() {
           <div class="pf-avatar-ring">
             <div class="pf-avatar-fallback"><i class="fa-regular fa-user"></i></div>
           </div>
-          <h1 class="pf-name">حساب کاربری بلو مانگا</h1>
-          <p class="pf-sub">با ورود یا ثبت‌نام، لیست من و چپترهای خوانده‌شده بین گوشی و لپ‌تاپ همگام می‌شن.</p>
+          <h1 class="pf-name">${hasNext ? "برای مطالعه وارد حسابت شو" : "حساب کاربری بلو مانگا"}</h1>
+          <p class="pf-sub">${hasNext ? "پس از ورود یا ثبت‌نام رایگان، مستقیم به صفحه همان مانگا برمی‌گردی." : "برای مطالعه تمام مانگاها و ذخیره ابری لیست مطالعه وارد حسابت شو."}</p>
         </div>
         <div class="pf-body" style="padding-top:4px;">
+          ${pfSignupNotice ? `<div style="padding:12px 14px;border-radius:14px;background:rgba(16,185,129,0.14);border:1px solid rgba(52,211,153,0.35);color:#a7f3d0;font-size:.82rem;line-height:1.7;">${pfEsc(pfSignupNotice)}</div>` : ""}
           <div class="pf-auth-switch">
             <button type="button" class="pf-auth-tab ${pfAuthMode === "login" ? "is-active" : ""}" onclick="pfSwitchAuthMode('login')">ورود</button>
-            <button type="button" class="pf-auth-tab ${pfAuthMode === "signup" ? "is-active" : ""}" onclick="pfSwitchAuthMode('signup')">ثبت‌نام سریع</button>
+            <button type="button" class="pf-auth-tab ${pfAuthMode === "signup" ? "is-active" : ""}" onclick="pfSwitchAuthMode('signup')">ثبت‌نام رایگان</button>
           </div>
           <form class="pf-form" onsubmit="pfHandleAuthSubmit(event)">
             ${pfAuthMode === "signup" ? `
@@ -542,7 +595,7 @@ function pfRender() {
             </div>
             <div class="pf-banner-text">
               <div class="pf-banner-title">${loggedIn ? "همگام‌سازی ابری فعال است" : rank.label}</div>
-              <div class="pf-banner-sub">${loggedIn ? `رتبه فعلی شما: ${rank.label} · اطلاعات خودکار ذخیره می‌شوند` : "برای ذخیره ابری لیست مطالعه، بالا وارد حسابت شو"}</div>
+              <div class="pf-banner-sub">${loggedIn ? `رتبه فعلی شما: ${rank.label} · اطلاعات خودکار ذخیره می‌شوند` : "برای مطالعه مانگاها و ذخیره ابری لیستت، بالا وارد حسابت شو"}</div>
             </div>
             ${loggedIn ? `<button type="button" class="pf-banner-cta" onclick="pfSwitchTab('edit')" aria-label="ویرایش"><i class="fa-solid fa-pen"></i></button>` : ""}
           </div>
@@ -591,13 +644,16 @@ function pfRender() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-  await loadChaptersManifest();
+  try { if (typeof initDatabase === "function") initDatabase(); } catch (e) {}
   pfSession = pfLoadSession();
-  pfBuildNotifications();
+  const confirmed = await pfHandleEmailConfirmHash();
   pfRender();
+  await pfLoadChaptersData();
+  pfBuildNotifications();
   if (pfSession && pfSession.user) {
     await pfFetchOrSyncCloudProfile();
     pfBuildNotifications();
-    pfRender();
+    if (confirmed) showToast("ایمیل تایید شد و وارد حساب شدید ✓");
   }
+  pfRender();
 });
