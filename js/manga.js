@@ -224,7 +224,7 @@ function updateQuickReadUI() {
   } else {
     const cfg = MANGA_CHAPTERS[String(currentManga.id)];
     const hasCh = cfg && cfg.chapters && Object.keys(cfg.chapters).length > 0;
-    lbl.textContent = hasCh ? "شروع مطالعه از چپتر ۱" : "پیش‌نمایش در چپترخوان";
+    lbl.textContent = hasCh ? "شروع مطالعه" : "پیش‌نمایش در چپترخوان";
   }
 }
 
