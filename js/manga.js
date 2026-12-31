@@ -730,6 +730,41 @@ function openProReaderWithPages(manga, label, pages, startPage) {
   crApplyMode();
 }
 
+
+/* ---------- v44: Require Login to Read Chapters ---------- */
+function isBluLoggedIn() {
+  try {
+    const raw = localStorage.getItem("bluManga_auth_session_v1");
+    if (!raw) return false;
+    const s = JSON.parse(raw);
+    return Boolean(s && s.access_token && s.user);
+  } catch (e) { return false; }
+}
+
+function showLoginRequiredModal() {
+  let m = document.getElementById("blu-login-gate");
+  if (!m) {
+    m = document.createElement("div");
+    m.id = "blu-login-gate";
+    m.style.cssText = "position:fixed;inset:0;z-index:260;background:rgba(3,7,20,.82);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;";
+    const nextPath = encodeURIComponent(location.pathname.split("/").pop() + location.search);
+    m.innerHTML = `
+      <div style="width:min(390px,100%);background:linear-gradient(180deg,#111a33,#0a1020);border:1px solid rgba(96,165,250,.28);border-radius:22px;padding:26px 22px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.6);">
+        <div style="width:58px;height:58px;margin:0 auto 14px;border-radius:50%;background:rgba(37,99,235,.2);border:1px solid rgba(96,165,250,.38);display:flex;align-items:center;justify-content:center;color:#60a5fa;font-size:1.45rem;">
+          <i class="fa-solid fa-lock"></i>
+        </div>
+        <h3 style="font-size:1.1rem;font-weight:900;color:#f8fafc;margin-bottom:8px;">ورود برای مطالعه چپتر</h3>
+        <p style="font-size:.84rem;color:#94a3b8;line-height:1.7;margin-bottom:18px;">برای خواندن تمام مانگاها و مانهواهای بلو مانگا، ابتدا وارد حساب کاربری خود شوید یا رایگان ثبت‌نام کنید.</p>
+        <div style="display:grid;gap:10px;">
+          <a href="profile.html?next=${nextPath}" class="btn-cta" style="width:100%;justify-content:center;">ورود / ثبت‌نام رایگان</a>
+          <button type="button" onclick="document.getElementById('blu-login-gate')?.remove()" class="btn-secondary" style="width:100%;justify-content:center;">بستن</button>
+        </div>
+      </div>`;
+    m.addEventListener("click", (ev) => { if (ev.target === m) m.remove(); });
+    document.body.appendChild(m);
+  }
+}
+
 function openProReader(mangaId, chNum, startPage) {
   const m = mangaDatabase.find(x => x.id === mangaId);
   const pages = chapterPages(mangaId, chNum);
