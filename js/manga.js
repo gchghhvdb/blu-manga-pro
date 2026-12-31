@@ -104,13 +104,14 @@ function applyAdaptiveAccentColor(imgEl) {
         if (bestH < 0) bestH += 360;
         bestS = satSum[winB] / maxW;
       }
-      const sat = Math.min(92, Math.max(72, bestS + 14));
-      const h2 = (bestH + 22) % 360;
-      hero.style.setProperty("--work-accent", `hsl(${bestH.toFixed(0)}, ${sat.toFixed(0)}%, 54%)`);
-      hero.style.setProperty("--work-accent-deep", `hsl(${h2.toFixed(0)}, ${Math.min(96, sat + 4).toFixed(0)}%, 40%)`);
-      hero.style.setProperty("--work-accent-soft", `hsl(${bestH.toFixed(0)}, ${sat.toFixed(0)}%, 76%)`);
-      hero.style.setProperty("--work-accent-glow", `hsla(${bestH.toFixed(0)}, ${sat.toFixed(0)}%, 52%, 0.56)`);
-      hero.style.setProperty("--work-accent-border", `hsla(${bestH.toFixed(0)}, ${sat.toFixed(0)}%, 58%, 0.45)`);
+      const h1 = (bestH >= 48 && bestH <= 68) ? Math.min(46, bestH - 6) : bestH;
+      const h2 = (((h1 >= 30 && h1 <= 65) ? h1 - 12 : h1 - 8) + 360) % 360;
+      const sat = Math.min(82, Math.max(54, bestS * 0.95));
+      hero.style.setProperty("--work-accent", `hsl(${h1.toFixed(0)}, ${sat.toFixed(0)}%, 47%)`);
+      hero.style.setProperty("--work-accent-deep", `hsl(${h2.toFixed(0)}, ${Math.min(88, sat + 6).toFixed(0)}%, 34%)`);
+      hero.style.setProperty("--work-accent-soft", `hsl(${h1.toFixed(0)}, ${sat.toFixed(0)}%, 74%)`);
+      hero.style.setProperty("--work-accent-glow", `hsla(${h1.toFixed(0)}, ${sat.toFixed(0)}%, 48%, 0.52)`);
+      hero.style.setProperty("--work-accent-border", `hsla(${h1.toFixed(0)}, ${sat.toFixed(0)}%, 54%, 0.42)`);
       hero.classList.add("has-adaptive-accent");
     } catch (e) {}
   };

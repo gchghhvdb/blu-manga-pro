@@ -89,72 +89,100 @@ function triggerHeroBtnShimmer() {
   btn.classList.add("is-shimmer");
 }
 
-function applyHeroAccentFromCover(coverSrc) {
+function extractFaithfulPaletteFromImg(img) {
+  const c = document.createElement("canvas");
+  c.width = 36; c.height = 36;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, 36, 36);
+  const data = ctx.getImageData(0, 0, 36, 36).data;
+
+  const BUCKETS = 18;
+  const weights = new Float64Array(BUCKETS);
+  const hueSin = new Float64Array(BUCKETS);
+  const hueCos = new Float64Array(BUCKETS);
+  const satSum = new Float64Array(BUCKETS);
+  const lumSum = new Float64Array(BUCKETS);
+
+  for (let i = 0; i < data.length; i += 4) {
+    const [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
+    if (l < 12 || l > 88 || s < 16) continue;
+    const b = Math.floor((((h % 360) + 360) % 360) / (360 / BUCKETS)) % BUCKETS;
+    // De-emphasize pale skin tones & harsh pure yellow unless truly dominant
+    const skinPenalty = (h >= 18 && h <= 46 && s < 58 && l > 52) ? 0.3 : 1.0;
+    const yellowPenalty = (h >= 46 && h <= 72 && l > 52) ? 0.55 : 1.0;
+    const w = (s * 0.9 + 12) * (1 - Math.abs(l - 50) / 100) * skinPenalty * yellowPenalty;
+    const rad = (h * Math.PI) / 180;
+    weights[b] += w;
+    hueSin[b] += Math.sin(rad) * w;
+    hueCos[b] += Math.cos(rad) * w;
+    satSum[b] += s * w;
+    lumSum[b] += l * w;
+  }
+
+  let winB = -1, maxW = 0;
+  for (let b = 0; b < BUCKETS; b++) {
+    if (weights[b] > maxW) { maxW = weights[b]; winB = b; }
+  }
+
+  let bestH = 217, bestS = 72, bestL = 46;
+  if (winB >= 0 && maxW > 0) {
+    bestH = (Math.atan2(hueSin[winB], hueCos[winB]) * 180) / Math.PI;
+    if (bestH < 0) bestH += 360;
+    bestS = satSum[winB] / maxW;
+    bestL = lumSum[winB] / maxW;
+  }
+
+  // Keep faithful to the real cover pigment (natural saturation, NO artificial hue jump into green!)
+  // If yellow-gold wins, warm it slightly toward rich amber-gold instead of lime-green
+  const h1 = (bestH >= 48 && bestH <= 68) ? Math.min(46, bestH - 6) : bestH;
+  const h2 = (h1 >= 30 && h1 <= 65) ? h1 - 12 : h1 - 8;
+  const s1 = Math.min(82, Math.max(54, bestS * 0.95));
+  const l1 = Math.min(49, Math.max(38, bestL * 0.92));
+  const l2 = Math.max(26, l1 - 13);
+
+  return {
+    c1: hslToCss(h1, s1, l1),
+    c2: hslToCss(h2, Math.min(88, s1 + 6), l2),
+    glow: hslToCss(h1, s1, l1, 0.52)
+  };
+}
+
+function preloadHeroPalette(coverFile) {
+  const key = String(coverFile || "");
+  if (!key || _heroColorCache[key]) return Promise.resolve(_heroColorCache[key] || null);
+  return new Promise(resolve => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        _heroColorCache[key] = extractFaithfulPaletteFromImg(img);
+        resolve(_heroColorCache[key]);
+      } catch (e) { resolve(null); }
+    };
+    img.onerror = () => resolve(null);
+    // Use tiny 8KB thumbnail for instant extraction!
+    img.src = thumbUrl(coverFile);
+  });
+}
+
+function applyHeroAccentFromCover(coverFile) {
   const stage = document.getElementById("hero-stage");
-  if (!stage || !coverSrc) return;
+  const key = String(coverFile || "");
+  if (!stage || !key) return;
 
   const paint = (p) => {
+    if (!p) return;
     stage.style.setProperty("--hero-c1", p.c1);
     stage.style.setProperty("--hero-c2", p.c2);
     stage.style.setProperty("--hero-glow", p.glow);
     triggerHeroBtnShimmer();
   };
 
-  if (_heroColorCache[coverSrc]) {
-    paint(_heroColorCache[coverSrc]);
+  if (_heroColorCache[key]) {
+    paint(_heroColorCache[key]);
     return;
   }
-
-  const img = new Image();
-  img.crossOrigin = "anonymous";
-  img.onload = () => {
-    try {
-      const c = document.createElement("canvas");
-      c.width = 36; c.height = 36;
-      const ctx = c.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0, 36, 36);
-      const data = ctx.getImageData(0, 0, 36, 36).data;
-      // 18-bucket weighted hue histogram (sums area * saturation so 1 stray skin/accent pixel can never hijack the cover!)
-      const BUCKETS = 18;
-      const weights = new Float64Array(BUCKETS);
-      const hueSin = new Float64Array(BUCKETS);
-      const hueCos = new Float64Array(BUCKETS);
-      const satSum = new Float64Array(BUCKETS);
-      for (let i = 0; i < data.length; i += 4) {
-        const [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
-        if (l < 12 || l > 90 || s < 14) continue;
-        const b = Math.floor(((h % 360) + 360) % 360 / (360 / BUCKETS)) % BUCKETS;
-        // Gently de-emphasize pale skin-tone pixels unless they dominate the whole cover
-        const skinPenalty = (h >= 16 && h <= 44 && s < 55 && l > 52) ? 0.35 : 1.0;
-        const w = (s * 0.85 + 15) * (1 - Math.abs(l - 55) / 110) * skinPenalty;
-        const rad = (h * Math.PI) / 180;
-        weights[b] += w;
-        hueSin[b] += Math.sin(rad) * w;
-        hueCos[b] += Math.cos(rad) * w;
-        satSum[b] += s * w;
-      }
-      let winB = -1, maxW = 0;
-      for (let b = 0; b < BUCKETS; b++) {
-        if (weights[b] > maxW) { maxW = weights[b]; winB = b; }
-      }
-      let bestH = 217, bestS = 84;
-      if (winB >= 0 && maxW > 0) {
-        bestH = (Math.atan2(hueSin[winB], hueCos[winB]) * 180) / Math.PI;
-        if (bestH < 0) bestH += 360;
-        bestS = satSum[winB] / maxW;
-      }
-      // Build rich, vivid dual-tone gradient: bright vivid highlight -> deeper hue-shifted companion
-      const sat = Math.min(92, Math.max(72, bestS + 14));
-      const palette = {
-        c1: hslToCss(bestH, sat, 54),
-        c2: hslToCss(bestH + 22, Math.min(96, sat + 4), 40),
-        glow: hslToCss(bestH + 8, sat, 52, 0.62)
-      };
-      _heroColorCache[coverSrc] = palette;
-      paint(palette);
-    } catch (e) {}
-  };
-  img.src = coverSrc;
+  preloadHeroPalette(coverFile).then(p => { if (p) paint(p); });
 }
 
 function syncStaticHeroButtons(m) {
@@ -242,7 +270,7 @@ function renderHero(opts = {}) {
     if (jp) jp.textContent = m.jpTitle || "";
     content.innerHTML = buildHeroMarkup(m);
     syncStaticHeroButtons(m);
-    applyHeroAccentFromCover(cv(m.cover));
+    applyHeroAccentFromCover(m.cover);
     bindHeroPosterTilt();
     renderHeroDots();
     restartHeroTimer();
@@ -260,6 +288,8 @@ function renderHero(opts = {}) {
   content.style.setProperty("--hero-exit-x", exitX);
   content.style.setProperty("--hero-enter-x", enterX);
 
+  // Start morphing button color immediately in sync with slide transition!
+  applyHeroAccentFromCover(m.cover);
   content.classList.remove("is-entering");
   content.classList.add("is-exiting");
   if (jp) jp.style.opacity = "0";
@@ -684,7 +714,7 @@ document.addEventListener("DOMContentLoaded", () => {
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   featuredList = shuffled.slice(0, Math.min(6, shuffled.length));
-  featuredList.forEach(m => { const pre = new Image(); pre.src = cv(m.cover); });
+  featuredList.forEach(m => { const pre = new Image(); pre.src = cv(m.cover); preloadHeroPalette(m.cover); });
   buildHeroBackdropWall();
   renderHero();
   renderContinueReading();
