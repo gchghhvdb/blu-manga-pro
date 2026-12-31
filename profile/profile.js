@@ -39,10 +39,19 @@ function pfSaveSession(sess) {
 
 function pfGetNextUrl() {
   try {
-    const next = new URLSearchParams(location.search).get("next") || "";
-    if (next && !next.startsWith("http") && !next.startsWith("//")) return next;
+    const qNext = new URLSearchParams(location.search).get("next") || "";
+    if (qNext && !qNext.startsWith("http") && !qNext.startsWith("//")) return qNext;
+    const sNext = sessionStorage.getItem("blu_auth_next") || "";
+    if (sNext && !sNext.startsWith("http") && !sNext.startsWith("//")) return sNext;
   } catch (e) {}
   return "";
+}
+
+function pfLoginWithGoogle() {
+  const next = pfGetNextUrl();
+  try { if (next) sessionStorage.setItem("blu_auth_next", next); } catch (e) {}
+  const redirectTo = encodeURIComponent(location.origin + "/profile.html");
+  location.href = `${PF_SB_URL}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`;
 }
 
 async function pfLoadChaptersData() {
@@ -180,14 +189,17 @@ async function pfFetchOrSyncCloudProfile() {
     } else {
       const initial = {
         display_name: pfDefaultName(),
-        avatar_url: "",
+        avatar_url: pfDefaultAvatar(),
         bookmarks: localBm,
         reading_history: localHist,
         read_chapters: localRead,
         shelf_status: localShelf
       };
       pfProfile = { user_id: uid, ...initial };
-      try { localStorage.setItem("blu_comment_name", initial.display_name); } catch (e) {}
+      try {
+        localStorage.setItem("blu_comment_name", initial.display_name);
+        if (initial.avatar_url) localStorage.setItem("bluManga_avatar_v1", initial.avatar_url);
+      } catch (e) {}
       await pfUpsertCloudProfile(initial);
     }
   } catch (e) {}
@@ -221,10 +233,15 @@ async function pfUpsertCloudProfile(fields) {
 }
 
 function pfDefaultName() {
-  const metaName = pfSession?.user?.user_metadata?.display_name;
-  if (metaName) return metaName;
+  const m = pfSession?.user?.user_metadata || {};
+  const metaName = m.display_name || m.full_name || m.name;
+  if (metaName) return String(metaName).slice(0, 40);
   const email = pfSession?.user?.email || "";
   return email ? email.split("@")[0] : "کاربر بلو مانگا";
+}
+function pfDefaultAvatar() {
+  const m = pfSession?.user?.user_metadata || {};
+  return m.avatar_url || m.picture || "";
 }
 
 function pfBuildNotifications() {
@@ -585,6 +602,15 @@ function pfRender() {
                 ${pfAuthMode === "signup" ? "ایجاد حساب کاربری" : "ورود به حساب"}
               </button>
             </form>
+            <div style="display:flex;align-items:center;gap:10px;color:#64748b;font-size:.76rem;margin:2px 0;">
+              <span style="flex:1;height:1px;background:rgba(148,163,184,.18);"></span>
+              <span>یا</span>
+              <span style="flex:1;height:1px;background:rgba(148,163,184,.18);"></span>
+            </div>
+            <button type="button" onclick="pfLoginWithGoogle()" style="width:100%;padding:11px 16px;border-radius:14px;background:#ffffff;color:#0f172a;border:0;font-family:inherit;font-size:.86rem;font-weight:900;display:inline-flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.28);">
+              <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24.0 24.0 0 0 0 0 21.56l7.98-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+              <span>ورود با حساب گوگل</span>
+            </button>
           </div>
         </section>
       </div>`;
@@ -852,7 +878,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     await pfFetchOrSyncCloudProfile();
     await pfLoadTickets();
     pfBuildNotifications();
-    if (confirmed) showToast("ایمیل تایید شد و وارد حساب شدید ✓");
+    if (confirmed) {
+      const nextUrl = pfGetNextUrl();
+      try { sessionStorage.removeItem("blu_auth_next"); } catch (e) {}
+      if (nextUrl) { location.href = nextUrl; return; }
+      showToast("با موفقیت وارد حساب شدید ✓");
+    }
   }
   pfRender();
 });
