@@ -92,7 +92,7 @@
 
     // Stage 1 (0ms -> 1000ms): Brisk manga progress bar + fast page odometer
     const targetPages = 100000;
-    const s1Dur = 1000;
+    const s1Dur = 1650;
     const t0 = performance.now();
     function tickCounter(now) {
       if (closed) return;
@@ -122,13 +122,13 @@
             txtR.textContent = wordsR[step % wordsR.length];
             txtL.classList.remove("is-blur");
             txtR.classList.remove("is-blur");
-          }, 70);
+          }, 55);
         }
-      }, 320);
-    }, 1080));
+      }, 620);
+    }, 1850));
 
     // Stage 3 (2650ms): Smooth dissolve into homepage
-    timers.push(setTimeout(closeMmIntro, 2650));
+    timers.push(setTimeout(closeMmIntro, 4300));
   }
 
   if (document.readyState === "loading") {
