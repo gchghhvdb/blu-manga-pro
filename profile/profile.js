@@ -61,29 +61,64 @@ async function pfLoadChaptersData() {
   } catch (e) { pfChaptersData = {}; }
 }
 
+function pfDecodeJwtPayload(token) {
+  try {
+    const part = String(token || "").split(".")[1];
+    if (!part) return null;
+    const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const json = decodeURIComponent(atob(b64).split("").map(c => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2)).join(""));
+    return JSON.parse(json);
+  } catch (e) { return null; }
+}
+
 async function pfHandleEmailConfirmHash() {
   const hash = window.location.hash || "";
-  if (!hash.includes("access_token=")) return false;
+  const search = window.location.search || "";
+  const hashParams = new URLSearchParams(hash.replace(/^#/, ""));
+  const searchParams = new URLSearchParams(search.replace(/^\?/, ""));
+
+  const errDesc = hashParams.get("error_description") || searchParams.get("error_description") || hashParams.get("error") || searchParams.get("error");
+  if (errDesc) {
+    pfSignupNotice = "خطای ورود با گوگل: " + errDesc;
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    return false;
+  }
+
+  const access_token = hashParams.get("access_token");
+  if (!access_token) return false;
+
+  const refresh_token = hashParams.get("refresh_token") || "";
+  const expires_in = Number(hashParams.get("expires_in") || 3600);
+
+  let user = null;
   try {
-    const params = new URLSearchParams(hash.replace(/^#/, ""));
-    const access_token = params.get("access_token");
-    const refresh_token = params.get("refresh_token") || "";
-    const expires_in = Number(params.get("expires_in") || 3600);
-    if (!access_token) return false;
     const res = await fetch(`${PF_SB_URL}/auth/v1/user`, {
       headers: { apikey: PF_SB_KEY, Authorization: `Bearer ${access_token}` }
     });
-    if (!res.ok) return false;
-    const user = await res.json();
-    pfSaveSession({
-      access_token,
-      refresh_token,
-      expires_at: Math.floor(Date.now() / 1000) + expires_in,
-      user
-    });
-    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
-    return true;
-  } catch (e) { return false; }
+    if (res.ok) user = await res.json();
+  } catch (e) {}
+
+  // Fallback: decode JWT locally if /auth/v1/user momentarily failed
+  if (!user || !user.id) {
+    const payload = pfDecodeJwtPayload(access_token);
+    if (payload && payload.sub) {
+      user = {
+        id: payload.sub,
+        email: payload.email || "",
+        user_metadata: payload.user_metadata || {}
+      };
+    }
+  }
+  if (!user || !user.id) return false;
+
+  pfSaveSession({
+    access_token,
+    refresh_token,
+    expires_at: Math.floor(Date.now() / 1000) + expires_in,
+    user
+  });
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  return true;
 }
 
 function pfGetLevelInfo(totalCh) {
