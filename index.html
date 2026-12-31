@@ -5,7 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>بلو مانگا | پلتفرم مدرن مطالعه آنلاین مانگا</title>
   <meta name="description" content="مطالعه آنلاین مانگا با طراحی OLED دارک، چپترخوان ۳ حالته، ذخیره خودکار پیشرفت و بدون تبلیغات." />
-  <meta name="theme-color" content="#050508" />
+  <meta name="theme-color" content="#030714" />
+  <meta name="description" content="بلو مانگا (bluemanga.ir) — مرجع مستقل، سریع و بدون تبلیغات مطالعه آنلاین مانگا و مانهوا با چپترخوان ۳ حالته و حالت وب‌تون خودکار." />
+  <link rel="canonical" href="https://bluemanga.ir/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="بلو مانگا" />
+  <meta property="og:title" content="بلو مانگا | مرجع مطالعه آنلاین مانگا و مانهوا" />
+  <meta property="og:description" content="مطالعه آنلاین و بدون تبلیغات جدیدترین چپترهای مانگا و مانهوا با چپترخوان حرفه‌ای و سرعت بالا." />
+  <meta property="og:url" content="https://bluemanga.ir/" />
+  <meta property="og:image" content="https://bluemanga.ir/assets/covers/446996.jpg" />
+  <meta property="og:locale" content="fa_IR" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="بلو مانگا | مطالعه آنلاین مانگا و مانهوا" />
+  <meta name="twitter:description" content="پلتفرم مستقل و بدون تبلیغات مطالعه آنلاین مانگا و مانهوا." />
+  <meta name="twitter:image" content="https://bluemanga.ir/assets/covers/446996.jpg" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -14,7 +27,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <link rel="preload" as="image" href="assets/thumbs/wall-a.webp" type="image/webp" fetchpriority="high" />
   <link rel="preload" as="image" href="assets/thumbs/wall-b.webp" type="image/webp" fetchpriority="high" />
-  <link rel="stylesheet" href="css/style.css?v=25" />
+  <link rel="stylesheet" href="css/style.css?v=26" />
 </head>
 <body>
   <div class="scroll-rail" aria-hidden="true"><div id="scroll-bar"></div></div>
@@ -136,7 +149,8 @@
               <option value="completed">پایان‌یافته</option>
             </select>
             <select id="sort-select" class="select-ctrl" aria-label="مرتب‌سازی" onchange="renderArchive()">
-              <option value="rating">بالاترین امتیاز</option>
+              <option value="updated">جدیدترین آپدیت چپتر</option>
+              <option value="rating" selected>بالاترین امتیاز</option>
               <option value="newest">جدیدترین سال</option>
               <option value="chapters">بیشترین چپتر</option>
             </select>
@@ -148,6 +162,7 @@
         </div>
 
         <div id="archive-grid" class="archive-grid"></div>
+        <div id="archive-more-wrap" style="display:flex;justify-content:center;margin-top:22px;"></div>
       </div>
     </section>
   </main>
@@ -185,7 +200,6 @@
             <button type="button" onclick="openAddMangaModal()">افزودن مانگای جدید</button>
             <button type="button" onclick="openToolsModal()">آمار مطالعه و بکاپ</button>
             <button type="button" onclick="installBluApp()">نصب اپلیکیشن (PWA)</button>
-            <a href="admin.html">مدیریت چپترها (Admin)</a>
           </div>
         </div>
       </div>
@@ -245,7 +259,7 @@
 
   <script src="js/covers.js"></script>
   <script src="js/data.js?v=13"></script>
-  <script src="js/common.js?v=25"></script>
-  <script src="js/home.js?v=23"></script>
+  <script src="js/common.js?v=26"></script>
+  <script src="js/home.js?v=26"></script>
 </body>
 </html>
