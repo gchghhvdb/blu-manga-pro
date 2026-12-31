@@ -397,11 +397,34 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
 }
 
+let _lastScrollY = window.scrollY || 0;
+let _scrollRaf = false;
+let _barsHidden = false;
+
 window.addEventListener("scroll", () => {
-  const h = document.documentElement;
-  const pct = (h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight)) * 100;
-  const bar = document.getElementById("scroll-bar");
-  if (bar) bar.style.width = Math.min(100, pct) + "%";
+  if (_scrollRaf) return;
+  _scrollRaf = true;
+  requestAnimationFrame(() => {
+    _scrollRaf = false;
+    const h = document.documentElement;
+    const y = Math.max(0, window.scrollY || h.scrollTop || 0);
+    const pct = (y / Math.max(1, h.scrollHeight - h.clientHeight)) * 100;
+    const bar = document.getElementById("scroll-bar");
+    if (bar) bar.style.width = Math.min(100, pct) + "%";
+
+    // Paired Chrome-style auto-hide for top header + bottom mobile tabbar (skip on admin.html)
+    if (!/admin\.html/i.test(location.pathname)) {
+      const delta = y - _lastScrollY;
+      if (y < 48) {
+        if (_barsHidden) { _barsHidden = false; document.body.classList.remove("bars-hidden"); }
+      } else if (delta > 7 && y > 64) {
+        if (!_barsHidden) { _barsHidden = true; document.body.classList.add("bars-hidden"); }
+      } else if (delta < -6) {
+        if (_barsHidden) { _barsHidden = false; document.body.classList.remove("bars-hidden"); }
+      }
+    }
+    _lastScrollY = y;
+  });
 }, { passive: true });
 
 document.addEventListener("keydown", e => {
