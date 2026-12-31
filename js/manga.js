@@ -226,6 +226,8 @@ function renderChaptersList() {
   const box = document.getElementById("chapters-box");
   if (!box || !currentManga) return;
   updateQuickReadUI();
+  renderShelfStatusPills();
+  trackAndShowMangaViews(currentManga.id);
   const cfg = MANGA_CHAPTERS[String(currentManga.id)];
   const readList = getReadChaptersMap()[currentManga.id] || [];
 
@@ -926,3 +928,237 @@ document.addEventListener("DOMContentLoaded", () => {
     })
     .catch(() => { renderChaptersList(); });
 });
+
+/* ---------- v48: Real Supabase Views (#2), Shelf Categories (#7), Story Card (#10) ---------- */
+async function trackAndShowMangaViews(mangaId) {
+  const id = Number(mangaId);
+  if (!id || typeof SB_URL === "undefined") return;
+  const sessKey = "blu_viewed_" + id;
+  let views = null;
+  try {
+    if (!sessionStorage.getItem(sessKey)) {
+      const res = await fetch(`${SB_URL}/rest/v1/rpc/increment_manga_view`, {
+        method: "POST",
+        headers: { apikey: SB_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ p_manga_id: id })
+      });
+      if (res.ok) {
+        views = await res.json();
+        sessionStorage.setItem(sessKey, "1");
+      }
+    }
+    if (views == null) {
+      const res = await fetch(
+        `${SB_URL}/rest/v1/manga_views?manga_id=eq.${id}&select=views`,
+        { headers: { apikey: SB_KEY }, cache: "no-store" }
+      );
+      if (res.ok) {
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows[0]) views = rows[0].views;
+      }
+    }
+  } catch (e) {}
+  if (views != null && Number(views) > 0) {
+    const meta = document.getElementById("d-meta");
+    if (meta && !document.getElementById("d-views-pill")) {
+      const sp = document.createElement("span");
+      sp.id = "d-views-pill";
+      sp.className = "pill pill-soft";
+      sp.innerHTML = `<i class="fa-regular fa-eye" style="margin-left:4px;color:#60a5fa;"></i>${fmtViewsCount(views)} بازدید`;
+      meta.appendChild(sp);
+    }
+  }
+}
+
+function renderShelfStatusPills() {
+  const host = document.getElementById("d-shelf-row");
+  if (!host || !currentManga || typeof getShelfStatusMap !== "function") return;
+  const cur = getShelfStatusMap()[String(currentManga.id)] || "";
+  const opts = [
+    { key: "reading", label: "در حال خواندن", icon: "fa-book-open" },
+    { key: "plan", label: "بعداً می‌خوانم", icon: "fa-clock" },
+    { key: "done", label: "تمام‌شده", icon: "fa-check" }
+  ];
+  host.innerHTML = opts.map(o => {
+    const active = cur === o.key;
+    return `<button type="button" onclick="pickDetailShelfStatus('${o.key}')" style="padding:6px 12px;border-radius:999px;font-family:inherit;font-size:.74rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px;background:${active ? "rgba(37,99,235,0.28)" : "rgba(255,255,255,0.05)"};border:1px solid ${active ? "rgba(147,197,253,0.55)" : "rgba(148,163,184,0.2)"};color:${active ? "#e0f2fe" : "#94a3b8"};backdrop-filter:blur(8px);"><i class="fa-solid ${o.icon}"></i><span>${o.label}</span></button>`;
+  }).join("");
+}
+
+function pickDetailShelfStatus(status) {
+  if (!currentManga || typeof setMangaShelfStatus !== "function") return;
+  const cur = getShelfStatusMap()[String(currentManga.id)] || "";
+  const next = cur === status ? "" : status;
+  setMangaShelfStatus(currentManga.id, next);
+  renderShelfStatusPills();
+  if (typeof updateBookmarkUI === "function") updateBookmarkUI();
+  const labels = { reading: "در حال خواندن", plan: "بعداً می‌خوانم", done: "تمام‌شده" };
+  showToast(next ? `در دسته «${labels[next]}» ذخیره شد ✓` : "از دسته‌بندی خارج شد");
+}
+
+async function openStoryCardModal() {
+  if (!currentManga) return;
+  showToast("در حال ساخت کارت استوری...");
+  const m = currentManga;
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1920;
+  const ctx = canvas.getContext("2d");
+
+  // 1. Deep OLED Cinema Background
+  const bgGrad = ctx.createLinearGradient(0, 0, 1080, 1920);
+  bgGrad.addColorStop(0, "#071330");
+  bgGrad.addColorStop(0.5, "#030714");
+  bgGrad.addColorStop(1, "#09193c");
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  // Load cover image
+  const img = await new Promise(resolve => {
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    im.onload = () => resolve(im);
+    im.onerror = () => resolve(null);
+    im.src = cv(m.cover);
+  });
+
+  if (img) {
+    // Blurred atmospheric cover backdrop
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    ctx.filter = "blur(36px) saturate(1.3)";
+    const scale = Math.max(1080 / img.width, 1920 / img.height);
+    const bw = img.width * scale;
+    const bh = img.height * scale;
+    ctx.drawImage(img, (1080 - bw) / 2, (1920 - bh) / 2, bw, bh);
+    ctx.restore();
+  }
+
+  // Dark vignette overlay
+  const vig = ctx.createLinearGradient(0, 0, 0, 1920);
+  vig.addColorStop(0, "rgba(3,7,20,0.45)");
+  vig.addColorStop(0.55, "rgba(3,7,20,0.55)");
+  vig.addColorStop(1, "rgba(3,7,20,0.96)");
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  // Top brand badge
+  ctx.fillStyle = "rgba(37,99,235,0.22)";
+  ctx.strokeStyle = "rgba(147,197,253,0.45)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(350, 110, 380, 74, 37);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#e0f2fe";
+  ctx.font = "900 34px Vazirmatn, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("BLU MANGA · بلو مانگا", 540, 159);
+
+  // Framed Poster Cover
+  const px = 215, py = 250, pw = 650, ph = 940;
+  ctx.save();
+  ctx.shadowColor = "rgba(37,99,235,0.45)";
+  ctx.shadowBlur = 70;
+  ctx.fillStyle = "#0b1328";
+  ctx.beginPath();
+  ctx.roundRect(px, py, pw, ph, 42);
+  ctx.fill();
+  ctx.restore();
+
+  if (img) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, 42);
+    ctx.clip();
+    const s = Math.max(pw / img.width, ph / img.height);
+    const dw = img.width * s, dh = img.height * s;
+    ctx.drawImage(img, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh);
+    ctx.restore();
+  }
+  ctx.strokeStyle = "rgba(255,255,255,0.25)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(px, py, pw, ph, 42);
+  ctx.stroke();
+
+  // Rating & Genre Pills
+  ctx.fillStyle = "rgba(245,158,11,0.22)";
+  ctx.strokeStyle = "rgba(251,191,36,0.5)";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(240, 1245, 220, 62, 31);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#fde68a";
+  ctx.font = "900 32px Vazirmatn, sans-serif";
+  ctx.fillText(`★ ${m.rating || "9.0"}`, 350, 1288);
+
+  ctx.fillStyle = "rgba(59,130,246,0.22)";
+  ctx.strokeStyle = "rgba(96,165,250,0.45)";
+  ctx.beginPath();
+  ctx.roundRect(490, 1245, 350, 62, 31);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#dbeafe";
+  ctx.font = "800 30px Vazirmatn, sans-serif";
+  ctx.fillText(String(m.mainGenre || "مانگا").slice(0, 18), 665, 1287);
+
+  // Persian Title + English Subtitle
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "900 72px Vazirmatn, sans-serif";
+  ctx.fillText(String(m.titleFa || "").slice(0, 26), 540, 1415);
+
+  ctx.fillStyle = "#93c5fd";
+  ctx.font = "700 36px sans-serif";
+  ctx.fillText(String(m.titleEn || "").slice(0, 38), 540, 1485);
+
+  // Bottom CTA Bar
+  ctx.fillStyle = "rgba(255,255,255,0.08)";
+  ctx.strokeStyle = "rgba(147,197,253,0.35)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(140, 1640, 800, 140, 32);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "900 40px Vazirmatn, sans-serif";
+  ctx.fillText("مطالعه آنلاین در بلو مانگا", 540, 1702);
+  ctx.fillStyle = "#60a5fa";
+  ctx.font = "900 38px monospace";
+  ctx.fillText("BLUEMANGA.IR", 540, 1754);
+
+  const dataUrl = canvas.toDataURL("image/png");
+  let modal = document.getElementById("blu-story-modal");
+  if (modal) modal.remove();
+  modal = document.createElement("div");
+  modal.id = "blu-story-modal";
+  modal.style.cssText = "position:fixed;inset:0;z-index:270;background:rgba(3,7,20,.88);backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:16px;";
+  modal.innerHTML = `
+    <div style="width:min(360px,100%);background:#0b1328;border:1px solid rgba(96,165,250,.3);border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:12px;max-height:92dvh;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <strong style="font-size:.95rem;color:#f8fafc;">کارت استوری آماده شد</strong>
+        <button type="button" onclick="document.getElementById('blu-story-modal')?.remove()" style="color:#94a3b8;padding:4px 8px;cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <img src="${dataUrl}" alt="کارت استوری" style="width:100%;max-height:58dvh;object-fit:contain;border-radius:14px;border:1px solid rgba(148,163,184,.2);" />
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <a href="${dataUrl}" download="bluemanga-story-${m.id}.png" class="btn-cta" style="justify-content:center;font-size:.82rem;">دانلود استوری</a>
+        <button type="button" id="blu-story-share-btn" class="btn-secondary" style="justify-content:center;font-size:.82rem;">اشتراک‌گذاری</button>
+      </div>
+    </div>`;
+  modal.addEventListener("click", ev => { if (ev.target === modal) modal.remove(); });
+  document.body.appendChild(modal);
+
+  document.getElementById("blu-story-share-btn")?.addEventListener("click", async () => {
+    try {
+      const blob = await (await fetch(dataUrl)).blob();
+      const file = new File([blob], `bluemanga-story-${m.id}.png`, { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: m.titleFa, text: `${m.titleFa} در بلو مانگا: https://bluemanga.ir` });
+        return;
+      }
+    } catch (e) {}
+    showToast("برای اشتراک، دکمه دانلود استوری را بزنید");
+  });
+}

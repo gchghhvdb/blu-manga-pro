@@ -736,3 +736,31 @@ document.addEventListener("DOMContentLoaded", () => {
     }, { passive: true });
   }
 });
+
+/* ---------- v48: Live View Counts on Homepage ---------- */
+async function hydrateHomeViews() {
+  try {
+    const res = await fetch(
+      "https://heozduhefvdrbqutcigx.supabase.co/rest/v1/manga_views?select=manga_id,views&order=views.desc&limit=50",
+      { headers: { apikey: "sb_publishable_lgKxpuF3aYr-WeBQAYLPGA_k7axljBm" }, cache: "no-store" }
+    );
+    if (!res.ok) return;
+    const rows = await res.json();
+    if (!Array.isArray(rows) || !rows.length) return;
+    const map = {};
+    rows.forEach(r => { map[String(r.manga_id)] = Number(r.views) || 0; });
+    document.querySelectorAll('#ranked-rail .rank-card').forEach(card => {
+      const oc = card.getAttribute("onclick") || "";
+      const m = oc.match(/id=(\d+)/);
+      if (!m) return;
+      const v = map[m[1]] || 0;
+      if (v <= 0) return;
+      const meta = card.querySelector(".card-meta");
+      if (meta && !meta.dataset.viewsAdded) {
+        meta.dataset.viewsAdded = "1";
+        meta.textContent = `${meta.textContent} · ${fmtViewsCount(v)} بازدید`;
+      }
+    });
+  } catch (e) {}
+}
+document.addEventListener("DOMContentLoaded", () => setTimeout(hydrateHomeViews, 400));

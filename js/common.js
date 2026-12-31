@@ -430,3 +430,55 @@ document.addEventListener("keydown", e => {
   else if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) { e.preventDefault(); openSpotlight(); }
   else if (e.key === "Escape") { closeSpotlight(); closeToolsModal(); }
 });
+
+
+/* ---------- v48: Shelf Status Categories, Header User Avatar & View Formatter ---------- */
+const SHELF_KEY = "bluManga_shelf_status_v1";
+const BLU_AVATAR_CACHE_KEY = "bluManga_avatar_v1";
+
+function getShelfStatusMap() {
+  try { return JSON.parse(localStorage.getItem(SHELF_KEY) || "{}"); } catch (e) { return {}; }
+}
+
+function setMangaShelfStatus(mangaId, status) {
+  const map = getShelfStatusMap();
+  const k = String(mangaId);
+  if (!status) delete map[k];
+  else {
+    map[k] = status;
+    if (!bookmarkedIds.includes(Number(mangaId))) {
+      bookmarkedIds.push(Number(mangaId));
+      try { localStorage.setItem(BM_KEY, JSON.stringify(bookmarkedIds)); } catch (e) {}
+      updateBookmarkBadge();
+    }
+  }
+  try { localStorage.setItem(SHELF_KEY, JSON.stringify(map)); } catch (e) {}
+  return map;
+}
+
+function fmtViewsCount(n) {
+  const v = Number(n) || 0;
+  if (v >= 1000000) return (v / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
+  if (v >= 1000) return (v / 1000).toFixed(1).replace(/\.0$/, "") + "K";
+  return String(v);
+}
+
+function hydrateHeaderProfileAvatar() {
+  try {
+    const rawSess = localStorage.getItem("bluManga_auth_session_v1");
+    if (!rawSess) return;
+    const sess = JSON.parse(rawSess);
+    if (!sess || !sess.user) return;
+    const av = localStorage.getItem(BLU_AVATAR_CACHE_KEY) || "";
+    const dname = localStorage.getItem("blu_comment_name") || sess.user.user_metadata?.display_name || "پروفایل";
+    document.querySelectorAll('a.header-search-btn[href="profile.html"]').forEach(btn => {
+      if (av) {
+        btn.innerHTML = `<img src="${av.replace(/"/g, "&quot;")}" alt="${dname.replace(/"/g, "&quot;")}" style="width:28px;height:28px;border-radius:9px;object-fit:cover;border:1.5px solid #60a5fa;box-shadow:0 0 10px rgba(59,130,246,.4);" /><span class="header-search-label">${dname.replace(/</g, "&lt;")}</span>`;
+      } else {
+        btn.innerHTML = `<i class="fa-solid fa-user-check" style="color:#60a5fa;" aria-hidden="true"></i><span class="header-search-label">${dname.replace(/</g, "&lt;")}</span>`;
+      }
+    });
+  } catch (e) {}
+}
+
+document.addEventListener("DOMContentLoaded", hydrateHeaderProfileAvatar);
