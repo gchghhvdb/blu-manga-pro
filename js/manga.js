@@ -296,7 +296,8 @@ function ensureProReader() {
     <div class="pr-bottombar" style="position:absolute;bottom:0;inset-inline:0;z-index:20;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(12,14,22,.94);border-top:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;gap:8px;">
       <div style="display:flex;align-items:center;gap:10px;">
         <span style="font-size:11px;color:#94a3b8;">صفحه:</span>
-        <input id="pr-scrubber" type="range" min="1" max="1" value="1" oninput="crShowPage(Number(this.value)-1)" style="flex:1;accent-color:#3b82f6;direction:ltr;" />
+        <input id="pr-scrubber" type="range" min="1" max="1" value="1" oninput="prScrubTo(Number(this.value))" style="flex:1;accent-color:#3b82f6;direction:ltr;" />
+        <span id="pr-scrub-lbl" style="font-size:11px;color:#93c5fd;font-weight:800;min-width:46px;text-align:left;direction:ltr;">1 / 1</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
         <div style="display:flex;align-items:center;gap:6px;">
@@ -338,11 +339,38 @@ function ensureProReader() {
     if (!e.target.closest("button, input")) prToggleHud();
   });
   o.querySelector("#reader-scroll").addEventListener("scroll", e => {
-    const s = e.target, max = s.scrollHeight - s.clientHeight, p = max > 0 ? s.scrollTop / max : 0;
+    const s = e.target;
+    const total = Math.max(1, crPages.length);
+    const max = s.scrollHeight - s.clientHeight;
+    const p = max > 0 ? Math.max(0, Math.min(1, s.scrollTop / max)) : 0;
+
+    // Detect exact visible image index inside #reader-pages
+    const box = document.getElementById("reader-pages");
+    let curIdx = Math.min(total - 1, Math.floor(p * total));
+    if (box && box.children.length) {
+      const midY = s.scrollTop + s.clientHeight * 0.35;
+      for (let i = 0; i < box.children.length; i++) {
+        const el = box.children[i];
+        if (el.offsetTop <= midY) curIdx = i;
+        else break;
+      }
+    }
+    crIdx = curIdx;
+    const curPage = curIdx + 1;
+    const pct = Math.round(p * 100);
+    const pageTxt = `${curPage} / ${total}`;
+
     document.getElementById("reader-bar").style.width = (p * 100) + "%";
-    document.getElementById("reader-counter").textContent = Math.round(p * 100) + "%";
+    document.getElementById("reader-counter").textContent = `${pageTxt} (${pct}%)`;
+    const fp = document.getElementById("pr-float-pill");
+    if (fp) fp.textContent = pageTxt;
+    const sc = document.getElementById("pr-scrubber");
+    if (sc) { sc.max = String(total); sc.value = String(curPage); }
+    const sl = document.getElementById("pr-scrub-lbl");
+    if (sl) sl.textContent = pageTxt;
+
     if (typeof activeChapterLabel === "number") {
-      saveReadingProgress(activeMangaId, activeChapterLabel, Math.min(crPages.length - 1, Math.floor(p * crPages.length)), crPages.length);
+      saveReadingProgress(activeMangaId, activeChapterLabel, curIdx, total);
     }
   }, { passive: true });
   return o;
@@ -391,6 +419,25 @@ function prToggleFullscreen() {
   else document.exitFullscreen?.().catch(() => {});
 }
 
+function prScrubTo(pageNum) {
+  const total = Math.max(1, crPages.length);
+  const clamped = Math.max(1, Math.min(total, Number(pageNum) || 1));
+  if (crMode === "scroll") {
+    crIdx = clamped - 1;
+    const box = document.getElementById("reader-pages");
+    const sc = document.getElementById("reader-scroll");
+    const target = box && box.children[crIdx];
+    if (sc && target) sc.scrollTop = target.offsetTop;
+    const pageTxt = `${clamped} / ${total}`;
+    const fp = document.getElementById("pr-float-pill");
+    if (fp) fp.textContent = pageTxt;
+    const sl = document.getElementById("pr-scrub-lbl");
+    if (sl) sl.textContent = pageTxt;
+    return;
+  }
+  crShowPage(clamped - 1);
+}
+
 function crShowPage(i) {
   const n = crPages.length;
   if (i < 0) { readerStep(-1); return; }
@@ -421,7 +468,7 @@ function crShowPage(i) {
     img.src = crPages[i];
   }
   for (let k = 1; k <= 3; k++) if (crPages[i + k]) { const pre = new Image(); pre.src = crPages[i + k]; }
-  const txt = i >= n ? "پایان" : `${i + 1} / ${n}`; document.getElementById("reader-counter").textContent = txt; const fp = document.getElementById("pr-float-pill"); if (fp) fp.textContent = txt;
+  const txt = i >= n ? "پایان" : `${i + 1} / ${n}`; document.getElementById("reader-counter").textContent = txt; const fp = document.getElementById("pr-float-pill"); if (fp) fp.textContent = txt; const sl = document.getElementById("pr-scrub-lbl"); if (sl) sl.textContent = txt;
   document.getElementById("reader-bar").style.width = (Math.min(i + 1, n) / Math.max(1, n) * 100) + "%";
   if (typeof activeChapterLabel === "number") saveReadingProgress(activeMangaId, activeChapterLabel, Math.min(i, n - 1), n);
 }
@@ -442,7 +489,16 @@ function crApplyMode() {
     box.innerHTML = crPages.map((p, i) => `<img src="${p}" alt="صفحه ${i + 1}" loading="${i < 3 ? "eager" : "lazy"}" style="display:block;width:100%;height:auto;background:#0c0e16;">`).join("");
     crBuilt = true;
   }
-  const target = box.children[Math.min(crIdx, crPages.length - 1)];
+  const total = Math.max(1, crPages.length);
+  const initPage = Math.min(total, Math.max(1, crIdx + 1));
+  const initTxt = `${initPage} / ${total}`;
+  const scrubber = document.getElementById("pr-scrubber");
+  if (scrubber) { scrubber.max = String(total); scrubber.value = String(initPage); }
+  const sl = document.getElementById("pr-scrub-lbl");
+  if (sl) sl.textContent = initTxt;
+  const fp = document.getElementById("pr-float-pill");
+  if (fp) fp.textContent = initTxt;
+  const target = box.children[Math.min(crIdx, total - 1)];
   sc.scrollTop = target ? target.offsetTop : 0;
   sc.dispatchEvent(new Event("scroll"));
 }
