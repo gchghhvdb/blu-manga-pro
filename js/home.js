@@ -34,6 +34,9 @@ let bookmarkOnly = false;
 let archiveView = "grid";
 let activeDay = (new Date().getDay() + 1) % 7;
 let REAL_LATEST_CHAPTER = {};
+let REAL_UPDATED_TS = {};
+let archiveLimit = 12;
+const ARCHIVE_STEP = 12;
 
 /* ---------- 1. Cinema Hero (Silky Crossfade + Glide, Swipeable, Hover-Gated 3D Tilt) ---------- */
 function decodeHeroCover(src, timeoutMs = 360) {
@@ -301,6 +304,7 @@ async function renderLatestUpdates() {
       if (realKeys.length) {
         const maxReal = realKeys.reduce((a, b) => (Number(b) > Number(a) ? b : a), realKeys[0]);
         REAL_LATEST_CHAPTER[String(m.id)] = maxReal;
+        REAL_UPDATED_TS[String(m.id)] = Math.max(latestTs, Number(cfg.updatedAt || 0), 1);
       }
     }
     const sortTs = Math.max(latestTs, Number(cfg.updatedAt || 0));
@@ -396,7 +400,7 @@ function renderGenreChips() {
   const box = document.getElementById("genre-chips");
   if (!box) return;
   box.innerHTML = GENRES.map(g => `
-    <button type="button" role="tab" aria-selected="${!bookmarkOnly && activeGenre === g}" onclick="bookmarkOnly=false;activeGenre='${g}';renderGenreChips();renderArchive()" class="filter-chip ${!bookmarkOnly && activeGenre === g ? "is-active" : ""}">${g === "all" ? "همه ژانرها" : g}</button>
+    <button type="button" role="tab" aria-selected="${!bookmarkOnly && activeGenre === g}" onclick="bookmarkOnly=false;archiveLimit=ARCHIVE_STEP;activeGenre='${g}';renderGenreChips();renderArchive()" class="filter-chip ${!bookmarkOnly && activeGenre === g ? "is-active" : ""}">${g === "all" ? "همه ژانرها" : g}</button>
   `).join("");
 }
 
@@ -427,16 +431,38 @@ function renderArchive() {
     return true;
   });
 
-  if (sortVal === "rating") list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+  if (sortVal === "updated") {
+    list.sort((a, b) => {
+      const ta = REAL_UPDATED_TS[String(a.id)] || 0;
+      const tb = REAL_UPDATED_TS[String(b.id)] || 0;
+      if (ta !== tb) return tb - ta;
+      const ca = Number(REAL_LATEST_CHAPTER[String(a.id)] || 0);
+      const cb = Number(REAL_LATEST_CHAPTER[String(b.id)] || 0);
+      if (ca !== cb) return cb - ca;
+      return (b.rating || 0) - (a.rating || 0);
+    });
+  }
+  else if (sortVal === "rating") list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
   else if (sortVal === "newest") list.sort((a, b) => (b.year || 0) - (a.year || 0));
   else if (sortVal === "chapters") list.sort((a, b) => (b.chaptersCount || 0) - (a.chaptersCount || 0));
 
   if (sub) sub.textContent = bookmarkOnly ? `لیست مطالعه شما (${list.length} مانگا)` : `نمایش ${list.length} مانگا`;
 
+  const moreWrap = document.getElementById("archive-more-wrap");
   if (!list.length) {
-    grid.innerHTML = `<div style="grid-column:1/-1;padding:40px 16px;text-align:center;color:var(--text-secondary);">مانگایی با این فیلتر پیدا نشد.</div>`;
+    grid.innerHTML = `<div style="grid-column:1/-1;padding:40px 16px;text-align:center;color:var(--text-secondary);">اثری با این فیلتر پیدا نشد.</div>`;
+    if (moreWrap) moreWrap.innerHTML = "";
     return;
   }
+  const totalFiltered = list.length;
+  const visibleList = list.slice(0, archiveLimit);
+  if (moreWrap) {
+    const rem = totalFiltered - visibleList.length;
+    moreWrap.innerHTML = rem > 0
+      ? `<button type="button" onclick="archiveLimit+=ARCHIVE_STEP;renderArchive()" class="btn-secondary" style="min-width:210px;justify-content:center;"><span>نمایش بیشتر (${rem} اثر باقی‌مانده)</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>`
+      : "";
+  }
+  list = visibleList;
 
   if (archiveView === "list") {
     grid.innerHTML = list.map(m => {

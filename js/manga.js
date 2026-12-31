@@ -16,6 +16,125 @@ let prAutoSpeed = 0;
 let prAutoRaf = null;
 
 
+
+/* ---------- v26: Pro Reader Width & Night Eye-Care Warm Filter ---------- */
+let prWidthMode = localStorage.getItem("prWidthMode") || "full"; // full | med | narrow
+let prWarmEye = localStorage.getItem("prWarmEye") === "1";
+
+const PR_WIDTH_MAP = {
+  full: { css: "48rem", label: "عرض ۱۰۰٪" },
+  med: { css: "38rem", label: "عرض ۸۵٪" },
+  narrow: { css: "30rem", label: "عرض ۷۰٪" }
+};
+
+function prApplyWidthAndWarm() {
+  const pages = document.getElementById("reader-pages");
+  const wCfg = PR_WIDTH_MAP[prWidthMode] || PR_WIDTH_MAP.full;
+  if (pages) pages.style.maxWidth = wCfg.css;
+  const wBtn = document.getElementById("pr-width-btn");
+  if (wBtn) wBtn.innerHTML = `<i class="fa-solid fa-arrows-left-right"></i> ${wCfg.label}`;
+
+  const o = document.getElementById("reader-overlay");
+  if (o) o.classList.toggle("pr-warm-on", prWarmEye);
+  const eBtn = document.getElementById("pr-warm-btn");
+  if (eBtn) {
+    eBtn.style.background = prWarmEye ? "rgba(245, 158, 11, 0.28)" : "";
+    eBtn.style.color = prWarmEye ? "#fde68a" : "#fff";
+  }
+}
+
+function prCycleWidth() {
+  const order = ["full", "med", "narrow"];
+  prWidthMode = order[(order.indexOf(prWidthMode) + 1) % order.length];
+  try { localStorage.setItem("prWidthMode", prWidthMode); } catch (e) {}
+  prApplyWidthAndWarm();
+}
+
+function prToggleWarmEye() {
+  prWarmEye = !prWarmEye;
+  try { localStorage.setItem("prWarmEye", prWarmEye ? "1" : "0"); } catch (e) {}
+  prApplyWidthAndWarm();
+}
+
+/* ---------- v26: Adaptive Accent Color from Cover Art ---------- */
+function applyAdaptiveAccentColor(imgEl) {
+  const hero = document.getElementById("detail-hero");
+  if (!hero || !imgEl) return;
+  const extract = () => {
+    try {
+      const c = document.createElement("canvas");
+      c.width = 24; c.height = 24;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(imgEl, 0, 0, 24, 24);
+      const data = ctx.getImageData(0, 0, 24, 24).data;
+      let bestR = 59, bestG = 130, bestB = 246, bestScore = -1;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        const sat = max === 0 ? 0 : (max - min) / max;
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        if (lum < 0.18 || lum > 0.88) continue;
+        const score = sat * 1.4 + (1 - Math.abs(lum - 0.52));
+        if (score > bestScore) { bestScore = score; bestR = r; bestG = g; bestB = b; }
+      }
+      // Boost brightness slightly so button text stays crisp on OLED dark
+      const r = Math.min(245, Math.round(bestR * 0.92 + 24));
+      const g = Math.min(245, Math.round(bestG * 0.92 + 24));
+      const b = Math.min(245, Math.round(bestB * 0.92 + 24));
+      const rDeep = Math.max(20, Math.round(r * 0.72));
+      const gDeep = Math.max(20, Math.round(g * 0.72));
+      const bDeep = Math.max(20, Math.round(b * 0.72));
+      const rSoft = Math.min(255, Math.round(r + (255 - r) * 0.45));
+      const gSoft = Math.min(255, Math.round(g + (255 - g) * 0.45));
+      const bSoft = Math.min(255, Math.round(b + (255 - b) * 0.45));
+      hero.style.setProperty("--work-accent", `rgb(${r}, ${g}, ${b})`);
+      hero.style.setProperty("--work-accent-deep", `rgb(${rDeep}, ${gDeep}, ${bDeep})`);
+      hero.style.setProperty("--work-accent-soft", `rgb(${rSoft}, ${gSoft}, ${bSoft})`);
+      hero.style.setProperty("--work-accent-glow", `rgba(${r}, ${g}, ${b}, 0.5)`);
+      hero.style.setProperty("--work-accent-border", `rgba(${r}, ${g}, ${b}, 0.42)`);
+      hero.classList.add("has-adaptive-accent");
+    } catch (e) {}
+  };
+  if (imgEl.complete && imgEl.naturalWidth > 0) extract();
+  else imgEl.addEventListener("load", extract, { once: true });
+}
+
+/* ---------- v26: Giscus Real Shared Comments (GitHub Discussions) ---------- */
+const GISCUS_CFG = {
+  repo: "gchghhvdb/blu-manga-pro",
+  repoId: "R_kgDOWlMXqw",
+  category: "General",
+  categoryId: "" // پس از فعال کردن Discussions در تنظیمات گیت‌هاب، شناسه دسته را اینجا قرار دهید
+};
+
+let _giscusLoadedFor = null;
+function loadGiscusComments(manga) {
+  const wrap = document.getElementById("giscus-wrap");
+  const host = document.getElementById("giscus-thread");
+  if (!wrap || !host || !manga || !GISCUS_CFG.categoryId) return;
+  if (_giscusLoadedFor === manga.id) return;
+  _giscusLoadedFor = manga.id;
+  wrap.style.display = "block";
+  host.innerHTML = "";
+  const s = document.createElement("script");
+  s.src = "https://giscus.app/client.js";
+  s.async = true;
+  s.crossOrigin = "anonymous";
+  s.setAttribute("data-repo", GISCUS_CFG.repo);
+  s.setAttribute("data-repo-id", GISCUS_CFG.repoId);
+  s.setAttribute("data-category", GISCUS_CFG.category);
+  s.setAttribute("data-category-id", GISCUS_CFG.categoryId);
+  s.setAttribute("data-mapping", "specific");
+  s.setAttribute("data-term", `manga-${manga.id}`);
+  s.setAttribute("data-strict", "0");
+  s.setAttribute("data-reactions-enabled", "1");
+  s.setAttribute("data-emit-metadata", "0");
+  s.setAttribute("data-input-position", "top");
+  s.setAttribute("data-theme", "transparent_dark");
+  s.setAttribute("data-lang", "fa");
+  host.appendChild(s);
+}
+
 let prBgTheme = localStorage.getItem("prBgTheme") || "oled"; // oled | dark | sepia
 const PR_BG_MAP = {
   oled: { bg: "#000000", label: "مشکی OLED" },
@@ -36,6 +155,7 @@ function prCycleBgTheme() {
   prBgTheme = order[(order.indexOf(prBgTheme) + 1) % order.length];
   try { localStorage.setItem("prBgTheme", prBgTheme); } catch (e) {}
   prApplyBgTheme();
+  prApplyWidthAndWarm();
 }
 
 function shareCurrentWork() {
@@ -210,6 +330,7 @@ function submitComment() {
   try { localStorage.setItem(commentKey(), JSON.stringify(list)); } catch (e) {}
   document.getElementById("c-text").value = "";
   renderComments();
+  loadGiscusComments(currentManga);
   showToast("دیدگاه شما ثبت شد");
 }
 
@@ -290,6 +411,7 @@ function ensureProReader() {
           </div>
         </div>
       </div>
+      <div class="pr-warm-overlay" aria-hidden="true"></div>
       <div id="pr-float-pill" class="pr-float-pill">1 / 1</div>
     </div>
 
@@ -306,6 +428,8 @@ function ensureProReader() {
           <span id="pr-bright-val" style="font-size:11px;color:#cbd5e1;min-width:34px;">${prBrightness}%</span>
         </div>
         <div style="display:flex;gap:6px;">
+          <button type="button" id="pr-warm-btn" onclick="prToggleWarmEye()" style="${crBtn}"><i class="fa-solid fa-eye"></i> فیلتر شب</button>
+          <button type="button" id="pr-width-btn" onclick="prCycleWidth()" style="${crBtn}"><i class="fa-solid fa-arrows-left-right"></i> عرض ۱۰۰٪</button>
           <button type="button" id="pr-bg-btn" onclick="prCycleBgTheme()" style="${crBtn}"><i class="fa-solid fa-circle-half-stroke"></i> مشکی OLED</button>
           <button type="button" id="pr-auto-btn" onclick="prCycleAutoScroll()" style="${crBtn}"><i class="fa-solid fa-play"></i> اسکرول خودکار</button>
           <button type="button" onclick="readerStep(-1)" style="${crBtn}">قبلی</button>
@@ -636,7 +760,10 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     })
     .catch(() => {});
-  document.getElementById("d-cover").src = cv(currentManga.cover);
+  const dCoverEl = document.getElementById("d-cover");
+  dCoverEl.crossOrigin = "anonymous";
+  dCoverEl.src = cv(currentManga.cover);
+  applyAdaptiveAccentColor(dCoverEl);
   document.getElementById("d-cover").alt = currentManga.titleFa;
   const dTypeEl = document.getElementById("d-type");
   if (dTypeEl) {

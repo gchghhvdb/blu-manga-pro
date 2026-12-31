@@ -286,9 +286,7 @@ function ensureToolsModal() {
       <div id="tools-stats" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center;"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <button type="button" onclick="closeToolsModal();openRandomManga()" class="btn-secondary"><i class="fa-solid fa-dice"></i><span>پیشنهاد شانسی</span></button>
-        <button type="button" onclick="closeToolsModal();if(typeof openAddMangaModal==='function')openAddMangaModal();else location.href='index.html'" class="btn-secondary"><i class="fa-solid fa-plus"></i><span>افزودن مانگا</span></button>
         <button type="button" onclick="installBluApp()" class="btn-secondary"><i class="fa-solid fa-mobile-screen-button"></i><span>نصب اپلیکیشن</span></button>
-        <a href="admin.html" class="btn-secondary"><i class="fa-solid fa-wrench"></i><span>مدیریت چپترها</span></a>
       </div>
       <div style="padding-top:12px;border-top:1px solid var(--border-subtle);display:flex;flex-wrap:wrap;gap:10px;">
         <button type="button" onclick="exportFullBackup()" class="btn-cta" style="flex:1;"><i class="fa-solid fa-download"></i><span>دانلود بکاپ JSON</span></button>
