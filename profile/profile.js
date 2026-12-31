@@ -12,6 +12,9 @@ let pfSelectedAvatar = "";
 let pfNotifs = [];
 let pfChaptersData = {};
 let pfSignupNotice = "";
+let pfBmFilter = "all"; // all | reading | plan | done
+let pfTickets = [];
+const PF_SHELF_LABELS = { reading: "در حال خواندن", plan: "بعداً می‌خوانم", done: "تمام‌شده" };
 
 function pfEsc(s) {
   return String(s == null ? "" : s)
@@ -104,7 +107,8 @@ async function pfRefreshIfNeeded() {
       headers: { apikey: PF_SB_KEY, "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: pfSession.refresh_token })
     });
-    if (!res.ok) { pfSaveSession(null); return false; }
+    if (!res.ok) { pfSaveSession(null);
+  try { localStorage.removeItem("bluManga_avatar_v1"); } catch (e) {} return false; }
     const data = await res.json();
     pfSaveSession({
       access_token: data.access_token,
@@ -137,6 +141,7 @@ async function pfFetchOrSyncCloudProfile() {
     const localBm = Array.isArray(bookmarkedIds) ? bookmarkedIds : [];
     const localHist = getReadingHistory();
     const localRead = getReadChaptersMap();
+    const localShelf = typeof getShelfStatusMap === "function" ? getShelfStatusMap() : {};
 
     if (Array.isArray(rows) && rows[0]) {
       pfProfile = rows[0];
@@ -157,8 +162,11 @@ async function pfFetchOrSyncCloudProfile() {
       try {
         localStorage.setItem(BM_KEY, JSON.stringify(mergedBm));
         localStorage.setItem(HIST_KEY, JSON.stringify(mergedHist));
+        const mergedShelf = { ...(pfProfile.shelf_status || {}), ...localShelf };
         localStorage.setItem(READ_KEY, JSON.stringify(mergedRead));
+        if (typeof SHELF_KEY !== "undefined") localStorage.setItem(SHELF_KEY, JSON.stringify(mergedShelf));
         if (pfProfile.display_name) localStorage.setItem("blu_comment_name", pfProfile.display_name);
+        localStorage.setItem("bluManga_avatar_v1", pfProfile.avatar_url || "");
       } catch (e) {}
 
       await pfUpsertCloudProfile({
@@ -166,7 +174,8 @@ async function pfFetchOrSyncCloudProfile() {
         avatar_url: pfProfile.avatar_url || "",
         bookmarks: mergedBm,
         reading_history: mergedHist,
-        read_chapters: mergedRead
+        read_chapters: mergedRead,
+        shelf_status: { ...(pfProfile.shelf_status || {}), ...localShelf }
       });
     } else {
       const initial = {
@@ -174,7 +183,8 @@ async function pfFetchOrSyncCloudProfile() {
         avatar_url: "",
         bookmarks: localBm,
         reading_history: localHist,
-        read_chapters: localRead
+        read_chapters: localRead,
+        shelf_status: localShelf
       };
       pfProfile = { user_id: uid, ...initial };
       try { localStorage.setItem("blu_comment_name", initial.display_name); } catch (e) {}
@@ -260,9 +270,69 @@ function pfMarkAllNotifsRead() {
   showToast("همه اعلان‌ها خوانده شدند");
 }
 
+
+async function pfLoadTickets() {
+  if (!pfSession || !pfSession.user) { pfTickets = []; return; }
+  const ok = await pfRefreshIfNeeded();
+  if (!ok) return;
+  try {
+    const res = await fetch(
+      `${PF_SB_URL}/rest/v1/tickets?user_id=eq.${encodeURIComponent(pfSession.user.id)}&select=*&order=created_at.desc&limit=30`,
+      { headers: { apikey: PF_SB_KEY, Authorization: `Bearer ${pfSession.access_token}` }, cache: "no-store" }
+    );
+    if (res.ok) pfTickets = await res.json();
+  } catch (e) {}
+}
+
+async function pfSubmitTicket(e) {
+  e.preventDefault();
+  if (!pfSession || !pfSession.user) return;
+  const ok = await pfRefreshIfNeeded();
+  if (!ok) { showToast("لطفاً دوباره وارد شوید"); return; }
+  const category = document.getElementById("pf-tk-cat")?.value || "درخواست مانگا/مانهوا";
+  const subject = (document.getElementById("pf-tk-sub")?.value || "").trim().slice(0, 120);
+  const message = (document.getElementById("pf-tk-msg")?.value || "").trim().slice(0, 1500);
+  if (!subject || !message) { showToast("عنوان و توضیحات تیکت را وارد کنید"); return; }
+  const btn = document.getElementById("pf-tk-btn");
+  if (btn) { btn.disabled = true; btn.textContent = "در حال ارسال..."; }
+  try {
+    const res = await fetch(`${PF_SB_URL}/rest/v1/tickets`, {
+      method: "POST",
+      headers: {
+        apikey: PF_SB_KEY,
+        Authorization: `Bearer ${pfSession.access_token}`,
+        "Content-Type": "application/json",
+        Prefer: "return=representation"
+      },
+      body: JSON.stringify({
+        user_id: pfSession.user.id,
+        author_name: pfProfile?.display_name || pfDefaultName(),
+        category,
+        subject,
+        message
+      })
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const out = await res.json();
+    if (Array.isArray(out) && out[0]) pfTickets.unshift(out[0]);
+    pfRender();
+    showToast("تیکت شما ثبت شد ✓");
+  } catch (err) {
+    showToast("خطا در ارسال تیکت؛ دوباره تلاش کنید");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "ارسال تیکت"; }
+  }
+}
+
+function pfSetBmFilter(f) {
+  pfBmFilter = f;
+  pfRender();
+}
+
 function pfSetView(v) {
   pfView = v;
   if (v === "edit") pfSelectedAvatar = pfProfile?.avatar_url || "";
+  if (v === "tickets") pfLoadTickets().then(pfRender);
   pfRender();
 }
 
@@ -367,6 +437,7 @@ async function pfLogout() {
     }
   } catch (e) {}
   pfSaveSession(null);
+  try { localStorage.removeItem("bluManga_avatar_v1"); } catch (e) {}
   pfProfile = null;
   pfView = "reading";
   pfRender();
@@ -421,7 +492,10 @@ async function pfSaveProfileEdit(e) {
       read_chapters: getReadChaptersMap()
     });
     if (!ok) throw new Error("خطا در ذخیره پروفایل");
-    try { localStorage.setItem("blu_comment_name", name); } catch (err) {}
+    try {
+      localStorage.setItem("blu_comment_name", name);
+      localStorage.setItem("bluManga_avatar_v1", pfSelectedAvatar || "");
+    } catch (err) {}
     pfView = "reading";
     pfRender();
     showToast("پروفایل ذخیره شد ✓");
@@ -566,21 +640,80 @@ function pfRender() {
         </form>
       </section>`;
   } else if (pfView === "bookmarks") {
+    const shelfMap = typeof getShelfStatusMap === "function" ? getShelfStatusMap() : {};
+    const filteredBm = pfBmFilter === "all"
+      ? bmWorks
+      : bmWorks.filter(m => (shelfMap[String(m.id)] || "plan") === pfBmFilter);
+    const cntReading = bmWorks.filter(m => shelfMap[String(m.id)] === "reading").length;
+    const cntPlan = bmWorks.filter(m => (shelfMap[String(m.id)] || "plan") === "plan").length;
+    const cntDone = bmWorks.filter(m => shelfMap[String(m.id)] === "done").length;
+
     panelHtml = `
       <section class="pf-panel">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <h2 style="font-size:.98rem;font-weight:900;color:#f8fafc;">لیست مطالعه من</h2>
-          <span style="font-size:.74rem;color:#94a3b8;">${bmWorks.length} اثر</span>
+          <span style="font-size:.74rem;color:#94a3b8;">${filteredBm.length} اثر</span>
         </div>
-        ${bmWorks.length
+        <div class="pf-chips">
+          <button type="button" class="pf-chip ${pfBmFilter === "all" ? "is-active" : ""}" onclick="pfSetBmFilter('all')">همه (${bmWorks.length})</button>
+          <button type="button" class="pf-chip ${pfBmFilter === "reading" ? "is-active" : ""}" onclick="pfSetBmFilter('reading')">در حال خواندن (${cntReading})</button>
+          <button type="button" class="pf-chip ${pfBmFilter === "plan" ? "is-active" : ""}" onclick="pfSetBmFilter('plan')">بعداً می‌خوانم (${cntPlan})</button>
+          <button type="button" class="pf-chip ${pfBmFilter === "done" ? "is-active" : ""}" onclick="pfSetBmFilter('done')">تمام‌شده (${cntDone})</button>
+        </div>
+        ${filteredBm.length
           ? `<div class="pf-bm-grid">
-              ${bmWorks.map(m => `
+              ${filteredBm.map(m => {
+                const st = shelfMap[String(m.id)];
+                return `
                 <a href="manga.html?id=${m.id}&tab=chapters" class="pf-bm-card">
-                  <div class="pf-bm-poster"><img src="${cv(m.cover)}" alt="${pfEsc(m.titleFa)}" loading="lazy" /></div>
+                  <div class="pf-bm-poster">
+                    <img src="${cv(m.cover)}" alt="${pfEsc(m.titleFa)}" loading="lazy" />
+                    ${st && PF_SHELF_LABELS[st] ? `<span class="pf-bm-status">${PF_SHELF_LABELS[st]}</span>` : ""}
+                  </div>
                   <div class="pf-bm-name">${pfEsc(m.titleFa)}</div>
-                </a>`).join("")}
+                </a>`;
+              }).join("")}
             </div>`
-          : `<div class="pf-empty">هنوز اثری به لیست من اضافه نکردی!</div>`}
+          : `<div class="pf-empty">در این دسته هنوز اثری نداری! از صفحه هر مانگا وضعیتش رو انتخاب کن.</div>`}
+      </section>`;
+  } else if (pfView === "tickets") {
+    panelHtml = `
+      <section class="pf-panel">
+        <h2 style="font-size:.98rem;font-weight:900;color:#f8fafc;">ارسال تیکت و درخواست</h2>
+        <form class="pf-form" onsubmit="pfSubmitTicket(event)">
+          <div class="pf-field">
+            <label for="pf-tk-cat">موضوع</label>
+            <select id="pf-tk-cat">
+              <option value="درخواست مانگا/مانهوا">درخواست افزودن مانگا / مانهوا</option>
+              <option value="گزارش خرابی چپتر">گزارش خرابی چپتر یا صفحه</option>
+              <option value="پیشنهاد و پشتیبانی">پیشنهاد و پشتیبانی</option>
+            </select>
+          </div>
+          <div class="pf-field">
+            <label for="pf-tk-sub">عنوان</label>
+            <input id="pf-tk-sub" type="text" placeholder="مثلاً: درخواست مانهوای Omniscient Reader" maxlength="120" required />
+          </div>
+          <div class="pf-field">
+            <label for="pf-tk-msg">توضیحات</label>
+            <textarea id="pf-tk-msg" placeholder="اسم اثر، شماره چپتر خراب یا توضیح دلخواهت رو بنویس..." maxlength="1500" required></textarea>
+          </div>
+          <button type="submit" id="pf-tk-btn" class="btn-cta" style="width:100%;justify-content:center;">ارسال تیکت</button>
+        </form>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
+          <h3 style="font-size:.88rem;font-weight:900;color:#cbd5e1;">تیکت‌های من (${pfTickets.length})</h3>
+          ${pfTickets.length
+            ? pfTickets.map(t => `
+              <div class="pf-ticket-card">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <strong style="font-size:.84rem;color:#f8fafc;">${pfEsc(t.subject)}</strong>
+                  <span class="pf-ticket-status ${t.status === "انجام شد" || t.status === "پاسخ داده‌شده" ? "is-done" : ""}">${pfEsc(t.status || "در انتظار بررسی")}</span>
+                </div>
+                <div style="font-size:.72rem;color:#60a5fa;">${pfEsc(t.category || "")}</div>
+                <p style="font-size:.8rem;color:#cbd5e1;line-height:1.65;white-space:pre-wrap;">${pfEsc(t.message)}</p>
+                ${t.admin_reply ? `<div class="pf-ticket-reply"><strong>پاسخ ادمین:</strong> ${pfEsc(t.admin_reply)}</div>` : ""}
+              </div>`).join("")
+            : `<div class="pf-empty">هنوز تیکتی ثبت نکردی.</div>`}
+        </div>
       </section>`;
   } else if (pfView === "notifs") {
     panelHtml = `
@@ -689,6 +822,7 @@ function pfRender() {
       <div class="pf-seg">
         <button type="button" class="pf-seg-btn ${pfView === "reading" ? "is-active" : ""}" onclick="pfSetView('reading')">مطالعه‌ها</button>
         <button type="button" class="pf-seg-btn ${pfView === "bookmarks" ? "is-active" : ""}" onclick="pfSetView('bookmarks')">لیست من</button>
+        <button type="button" class="pf-seg-btn ${pfView === "tickets" ? "is-active" : ""}" onclick="pfSetView('tickets')">تیکت</button>
         <button type="button" class="pf-seg-btn ${pfView === "notifs" ? "is-active" : ""}" onclick="pfSetView('notifs')">اعلان‌ها${unreadNotifs > 0 ? ` (${unreadNotifs})` : ""}</button>
       </div>
 
@@ -716,6 +850,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   pfBuildNotifications();
   if (pfSession && pfSession.user) {
     await pfFetchOrSyncCloudProfile();
+    await pfLoadTickets();
     pfBuildNotifications();
     if (confirmed) showToast("ایمیل تایید شد و وارد حساب شدید ✓");
   }
