@@ -156,7 +156,12 @@ function ensureSpotlight() {
         <input id="spot-input" type="search" placeholder="نام فارسی، انگلیسی، ژاپنی یا نویسنده..." style="flex:1;background:transparent;border:0;color:#fff;font-family:inherit;font-size:.94rem;outline:none;" />
         <button type="button" onclick="closeSpotlight()" class="pill" style="cursor:pointer;">ESC</button>
       </div>
-      <div id="spot-results" style="padding:10px;max-height:56dvh;overflow-y:auto;display:grid;gap:4px;"></div>
+      <div id="spot-filters" class="spot-filters">
+        <button type="button" class="spot-chip is-active" onclick="setSpotFilter('all', this)">همه</button>
+        <button type="button" class="spot-chip" onclick="setSpotFilter('manga', this)">مانگا</button>
+        <button type="button" class="spot-chip" onclick="setSpotFilter('manhwa', this)">مانهوا</button>
+      </div>
+      <div id="spot-results" style="padding:10px;max-height:54dvh;overflow-y:auto;display:grid;gap:4px;"></div>
       <div style="padding:10px 16px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;font-size:.76rem;color:var(--text-secondary);">
         <span>میانبر: / یا Ctrl+K</span>
         <button type="button" onclick="closeSpotlight();openRandomManga()" style="color:#60a5fa;font-weight:700;">شانسی چی بخونم؟</button>
@@ -175,11 +180,48 @@ function ensureSpotlight() {
   return el;
 }
 
+let _spotType = "all";
+let _spotLatestMap = null;
+
+function setSpotFilter(type, btn) {
+  _spotType = type;
+  document.querySelectorAll("#spot-filters .spot-chip").forEach(b => b.classList.remove("is-active"));
+  if (btn) btn.classList.add("is-active");
+  _spotIdx = 0;
+  renderSpotlight(document.getElementById("spot-input")?.value || "");
+}
+
+function ensureSpotChapters() {
+  if (_spotLatestMap !== null) return;
+  _spotLatestMap = {};
+  fetch("data/chapters.json?t=" + Date.now())
+    .then(r => r.ok ? r.json() : {})
+    .then(data => {
+      Object.entries(data || {}).forEach(([id, cfg]) => {
+        if (!cfg || !cfg.chapters) return;
+        const real = Object.keys(cfg.chapters).filter(k => {
+          const v = cfg.chapters[k];
+          return !Array.isArray(v) || v.some(p => String(p).startsWith("chapters/"));
+        });
+        if (real.length) {
+          _spotLatestMap[String(id)] = real.reduce((a, b) => (Number(b) > Number(a) ? b : a), real[0]);
+        }
+      });
+      const modal = document.getElementById("spotlight-modal");
+      if (modal && modal.classList.contains("is-open")) {
+        renderSpotlight(document.getElementById("spot-input")?.value || "");
+      }
+    })
+    .catch(() => {});
+}
+
 function renderSpotlight(q) {
   const box = document.getElementById("spot-results");
   if (!box) return;
+  ensureSpotChapters();
   const term = (q || "").trim().toLowerCase();
   const list = mangaDatabase.filter(m => {
+    if (_spotType !== "all" && workType(m) !== _spotType) return false;
     if (!term) return true;
     return (
       (m.titleFa || "").toLowerCase().includes(term) ||
@@ -194,16 +236,21 @@ function renderSpotlight(q) {
     box.innerHTML = '<div style="padding:28px;text-align:center;color:var(--text-secondary);font-size:.84rem;">نتیجه‌ای پیدا نشد.</div>';
     return;
   }
-  box.innerHTML = list.map((m, i) => `
+  box.innerHTML = list.map((m, i) => {
+    const latest = _spotLatestMap && _spotLatestMap[String(m.id)];
+    return `
     <button type="button" onclick="location.href='manga.html?id=${m.id}&tab=info'" class="spotlight-row ${i === _spotIdx ? "is-selected" : ""}">
       <img src="${cv(m.cover)}" alt="" style="width:40px;height:56px;border-radius:8px;object-fit:cover;flex:none;" />
       <div style="min-width:0;flex:1;">
-        <div style="font-size:.88rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.titleFa}</div>
-        <div style="font-size:.74rem;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" dir="ltr">${m.titleEn} · ${m.year}</div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span style="font-size:.88rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.titleFa}</span>
+          ${workTypePillHtml(m)}
+        </div>
+        <div style="font-size:.73rem;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${m.mainGenre}${latest ? ` · چپتر ${latest}` : ""}</div>
       </div>
-      <span class="pill pill-gold">★ ${m.rating}</span>
-    </button>
-  `).join("");
+      <span class="pill pill-gold" style="flex:none;">★ ${m.rating}</span>
+    </button>`;
+  }).join("");
 }
 
 function openSpotlight() {
@@ -316,7 +363,28 @@ function importFullBackup(file) {
 
 /* ---------- PWA Install & Scroll Progress ---------- */
 let _deferredPrompt = null;
-window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); _deferredPrompt = e; });
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  _deferredPrompt = e;
+  if (sessionStorage.getItem("pwaBannerDismissed") === "1") return;
+  if (document.getElementById("pwa-install-banner")) return;
+  const b = document.createElement("div");
+  b.id = "pwa-install-banner";
+  b.className = "pwa-banner";
+  b.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+      <span class="brand-mark" style="width:34px;height:34px;font-size:.95rem;flex:none;">青</span>
+      <div style="min-width:0;">
+        <div style="font-size:.84rem;font-weight:800;color:#fff;">نصب اپلیکیشن بلو مانگا</div>
+        <div style="font-size:.72rem;color:var(--text-secondary);">اجرای سریع و تمام‌صفحه روی گوشی</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex:none;">
+      <button type="button" onclick="installBluApp()" class="btn-cta" style="min-height:36px;padding:0 12px;font-size:.76rem;">نصب</button>
+      <button type="button" onclick="sessionStorage.setItem('pwaBannerDismissed','1');this.closest('.pwa-banner').remove()" class="icon-square" style="width:34px;height:34px;" aria-label="بستن"><i class="fa-solid fa-xmark"></i></button>
+    </div>`;
+  document.body.appendChild(b);
+});
 function installBluApp() {
   if (!_deferredPrompt) {
     showToast("از منوی کروم (⋮) گزینه Add to Home screen را بزنید");

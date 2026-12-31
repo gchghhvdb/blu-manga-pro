@@ -15,6 +15,44 @@ let prHudHidden = false;
 let prAutoSpeed = 0;
 let prAutoRaf = null;
 
+
+let prBgTheme = localStorage.getItem("prBgTheme") || "oled"; // oled | dark | sepia
+const PR_BG_MAP = {
+  oled: { bg: "#000000", label: "مشکی OLED" },
+  dark: { bg: "#14161f", label: "خاکستری" },
+  sepia: { bg: "#181512", label: "گرم" }
+};
+
+function prApplyBgTheme() {
+  const o = document.getElementById("reader-overlay");
+  const cfg = PR_BG_MAP[prBgTheme] || PR_BG_MAP.oled;
+  if (o) o.style.background = cfg.bg;
+  const btn = document.getElementById("pr-bg-btn");
+  if (btn) btn.innerHTML = `<i class="fa-solid fa-circle-half-stroke"></i> ${cfg.label}`;
+}
+
+function prCycleBgTheme() {
+  const order = ["oled", "dark", "sepia"];
+  prBgTheme = order[(order.indexOf(prBgTheme) + 1) % order.length];
+  try { localStorage.setItem("prBgTheme", prBgTheme); } catch (e) {}
+  prApplyBgTheme();
+}
+
+function shareCurrentWork() {
+  if (!currentManga) return;
+  const url = location.href;
+  const title = `${currentManga.titleFa} | بلو مانگا`;
+  if (navigator.share) {
+    navigator.share({ title, url }).catch(() => {});
+    return;
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => showToast("لینک اثر کپی شد!")).catch(() => showToast(url));
+  } else {
+    showToast("لینک از نوار آدرس قابل کپی است");
+  }
+}
+
 function chapterPages(mangaId, num) {
   const cfg = MANGA_CHAPTERS[String(mangaId)];
   if (!cfg || !cfg.chapters || !cfg.chapters[String(num)]) return null;
@@ -97,7 +135,11 @@ function renderChaptersList() {
     return;
   }
 
-  let nums = Object.keys(cfg.chapters).map(Number).sort((a, b) => chapterDesc ? b - a : a - b);
+  const allNums = Object.keys(cfg.chapters).map(Number);
+  const maxChNum = allNums.length ? Math.max(...allNums) : null;
+  const chCountEl = document.getElementById("d-ch-count");
+  if (chCountEl) chCountEl.textContent = `${allNums.length} چپتر`;
+  let nums = allNums.slice().sort((a, b) => chapterDesc ? b - a : a - b);
   if (chapterSearch.trim()) nums = nums.filter(n => String(n).includes(chapterSearch.trim()));
 
   box.innerHTML = `
@@ -118,7 +160,8 @@ function renderChaptersList() {
           <button type="button" onclick="openProReader(${currentManga.id}, ${n}, 0)" class="update-card" style="justify-content:space-between;padding:14px 16px;opacity:${isRead ? ".75" : "1"};">
             <span style="font-size:.9rem;font-weight:800;display:flex;align-items:center;gap:8px;">
               <span>چپتر ${n}${title}</span>
-              ${isRead ? '<span class="pill pill-brand" style="font-size:.66rem;">خوانده‌شده ✓</span>' : ""}
+              ${n === maxChNum ? '<span class="pill pill-new">جدید</span>' : ""}
+              ${isRead ? '<span class="pill pill-read">خوانده‌شده ✓</span>' : ""}
             </span>
             <span style="font-size:.78rem;color:#60a5fa;font-weight:700;">مطالعه ←</span>
           </button>`;
@@ -234,13 +277,20 @@ function ensureProReader() {
           <button type="button" onclick="crShowPage(0)" style="font-size:.82rem;color:#60a5fa;font-weight:700;">خواندن دوباره از صفحه ۱</button>
         </div>
       </div>
-      <div id="reader-scroll" style="display:none;position:absolute;inset:0;overflow-y:auto;padding-top:58px;padding-bottom:108px;">
-        <div id="reader-pages" style="max-width:48rem;margin:0 auto;"></div>
-        <div style="max-width:48rem;margin:0 auto;padding:24px;display:flex;gap:10px;justify-content:center;">
-          <button type="button" onclick="readerStep(-1)" class="btn-secondary">چپتر قبلی</button>
-          <button type="button" onclick="readerStep(1)" class="btn-cta">چپتر بعدی</button>
+      <div id="reader-scroll" style="display:none;position:absolute;inset:0;overflow-y:auto;padding-top:58px;padding-bottom:112px;">
+        <div id="reader-pages" style="max-width:48rem;margin:0 auto;line-height:0;font-size:0;"></div>
+        <div class="pr-scroll-footer">
+          <div style="font-size:.92rem;font-weight:900;color:#fff;">پایان این چپتر</div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;width:100%;">
+            <button type="button" onclick="readerStep(1)" class="btn-cta" style="min-width:165px;">
+              <span>چپتر بعدی</span>
+              <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+            </button>
+            <button type="button" onclick="readerStep(-1)" class="btn-secondary" style="min-width:130px;">چپتر قبلی</button>
+          </div>
         </div>
       </div>
+      <div id="pr-float-pill" class="pr-float-pill">1 / 1</div>
     </div>
 
     <div class="pr-bottombar" style="position:absolute;bottom:0;inset-inline:0;z-index:20;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(12,14,22,.94);border-top:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;gap:8px;">
@@ -255,6 +305,7 @@ function ensureProReader() {
           <span id="pr-bright-val" style="font-size:11px;color:#cbd5e1;min-width:34px;">${prBrightness}%</span>
         </div>
         <div style="display:flex;gap:6px;">
+          <button type="button" id="pr-bg-btn" onclick="prCycleBgTheme()" style="${crBtn}"><i class="fa-solid fa-circle-half-stroke"></i> مشکی OLED</button>
           <button type="button" id="pr-auto-btn" onclick="prCycleAutoScroll()" style="${crBtn}"><i class="fa-solid fa-play"></i> اسکرول خودکار</button>
           <button type="button" onclick="readerStep(-1)" style="${crBtn}">قبلی</button>
           <button type="button" onclick="readerStep(1)" style="${crBtn};background:#3b82f6;">بعدی</button>
@@ -370,7 +421,7 @@ function crShowPage(i) {
     img.src = crPages[i];
   }
   for (let k = 1; k <= 3; k++) if (crPages[i + k]) { const pre = new Image(); pre.src = crPages[i + k]; }
-  document.getElementById("reader-counter").textContent = i >= n ? "پایان" : `${i + 1} / ${n}`;
+  const txt = i >= n ? "پایان" : `${i + 1} / ${n}`; document.getElementById("reader-counter").textContent = txt; const fp = document.getElementById("pr-float-pill"); if (fp) fp.textContent = txt;
   document.getElementById("reader-bar").style.width = (Math.min(i + 1, n) / Math.max(1, n) * 100) + "%";
   if (typeof activeChapterLabel === "number") saveReadingProgress(activeMangaId, activeChapterLabel, Math.min(i, n - 1), n);
 }
@@ -400,6 +451,7 @@ function prCycleMode() {
   const order = ["page", "scroll", "spread"];
   crMode = order[(order.indexOf(crMode) + 1) % order.length];
   try { localStorage.setItem("crMode", crMode); } catch (e) {}
+  prApplyBgTheme();
   crApplyMode();
 }
 
@@ -544,7 +596,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("d-author").textContent = currentManga.author || "";
   document.getElementById("d-genres").innerHTML = (currentManga.genres || []).map(g => `<span class="pill">${g}</span>`).join("");
   document.getElementById("d-synopsis").textContent = currentManga.synopsis || "";
-  document.getElementById("d-quote").textContent = currentManga.quote || "";
+  const qEl = document.getElementById("d-quote"); if (qEl) qEl.textContent = currentManga.quote || "";
   document.getElementById("d-jp").textContent = currentManga.jpTitle || "—";
   document.getElementById("d-mag").textContent = currentManga.magazine || "—";
   document.getElementById("d-main-genre").textContent = currentManga.mainGenre || "—";

@@ -233,7 +233,7 @@ function renderRankedRail() {
         <div class="poster-fade"></div>
         ${workType(m) !== "manga" ? `<span class="card-type-badge is-${workType(m)}">${workTypeLabel(m)}</span>` : ""}
         <span class="card-badge-top">★ ${m.rating}</span>
-        <span class="rank-num">${String(i + 1).padStart(2, "0")}</span>
+        <span class="rank-num ${i === 0 ? "is-gold" : i === 1 ? "is-silver" : i === 2 ? "is-bronze" : ""}">${String(i + 1).padStart(2, "0")}</span>
       </div>
       <h3 class="card-title">${m.titleFa}</h3>
       <p class="card-meta">${m.mainGenre} · ${m.year}</p>
