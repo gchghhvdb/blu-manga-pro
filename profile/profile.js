@@ -1,4 +1,4 @@
-// Blu Manga — User Profile, Supabase Auth, Email-Confirm Auto-Login & Cloud Sync (profile/profile.js)
+// Blu Manga — Original OLED Bento Profile, Supabase Auth & Silent Cloud Sync (v46)
 const PF_SB_URL = "https://heozduhefvdrbqutcigx.supabase.co";
 const PF_SB_KEY = "sb_publishable_lgKxpuF3aYr-WeBQAYLPGA_k7axljBm";
 const PF_AUTH_KEY = "bluManga_auth_session_v1";
@@ -6,7 +6,7 @@ const PF_SEEN_NOTIF_KEY = "bluManga_seen_notifs_v1";
 
 let pfSession = null;
 let pfProfile = null;
-let pfActiveTab = "overview"; // overview | edit | notifs
+let pfView = "reading"; // reading | bookmarks | notifs | edit
 let pfAuthMode = "login"; // login | signup
 let pfSelectedAvatar = "";
 let pfNotifs = [];
@@ -74,11 +74,19 @@ async function pfHandleEmailConfirmHash() {
   } catch (e) { return false; }
 }
 
-function pfGetRank(totalCh) {
-  if (totalCh >= 100) return { label: "افسانه بلو مانگا", icon: "fa-crown" };
-  if (totalCh >= 35) return { label: "اوتاکوی حرفه‌ای", icon: "fa-fire" };
-  if (totalCh >= 10) return { label: "مانگاخوان فعال", icon: "fa-book-open" };
-  return { label: "عضو تازه‌وارد", icon: "fa-star" };
+function pfGetLevelInfo(totalCh) {
+  const tiers = [
+    { lvl: 1, label: "تازه‌وارد", min: 0, next: 10 },
+    { lvl: 2, label: "مانگاخوان", min: 10, next: 35 },
+    { lvl: 3, label: "اوتاکوی حرفه‌ای", min: 35, next: 100 },
+    { lvl: 4, label: "افسانه بلو مانگا", min: 100, next: 100 }
+  ];
+  let cur = tiers[0];
+  for (const t of tiers) { if (totalCh >= t.min) cur = t; }
+  const isMax = cur.lvl === 4;
+  const pct = isMax ? 100 : Math.min(100, Math.round(((totalCh - cur.min) / (cur.next - cur.min)) * 100));
+  const remain = isMax ? 0 : Math.max(0, cur.next - totalCh);
+  return { ...cur, pct, remain, isMax };
 }
 
 function pfAvatarGallery() {
@@ -252,9 +260,9 @@ function pfMarkAllNotifsRead() {
   showToast("همه اعلان‌ها خوانده شدند");
 }
 
-function pfSwitchTab(tab) {
-  pfActiveTab = tab;
-  if (tab === "edit") pfSelectedAvatar = pfProfile?.avatar_url || "";
+function pfSetView(v) {
+  pfView = v;
+  if (v === "edit") pfSelectedAvatar = pfProfile?.avatar_url || "";
   pfRender();
 }
 
@@ -302,9 +310,9 @@ async function pfHandleAuthSubmit(e) {
         pfBuildNotifications();
         const nextUrl = pfGetNextUrl();
         if (nextUrl) { location.href = nextUrl; return; }
-        pfActiveTab = "overview";
+        pfView = "reading";
         pfRender();
-        showToast("حساب شما با موفقیت ساخته شد ✓");
+        showToast("حساب شما ساخته شد ✓");
       } else {
         pfSignupNotice = `لینک تایید به ایمیل ${email} ارسال شد. لطفاً صندوق ایمیل (یا پوشه Spam) را باز کرده و روی لینک تایید بزنید، سپس وارد حسابتان شوید.`;
         pfAuthMode = "login";
@@ -335,7 +343,7 @@ async function pfHandleAuthSubmit(e) {
       pfBuildNotifications();
       const nextUrl = pfGetNextUrl();
       if (nextUrl) { location.href = nextUrl; return; }
-      pfActiveTab = "overview";
+      pfView = "reading";
       pfRender();
       showToast("خوش آمدید ✓");
     }
@@ -360,7 +368,7 @@ async function pfLogout() {
   } catch (e) {}
   pfSaveSession(null);
   pfProfile = null;
-  pfActiveTab = "overview";
+  pfView = "reading";
   pfRender();
   showToast("از حساب کاربری خارج شدید");
 }
@@ -414,9 +422,9 @@ async function pfSaveProfileEdit(e) {
     });
     if (!ok) throw new Error("خطا در ذخیره پروفایل");
     try { localStorage.setItem("blu_comment_name", name); } catch (err) {}
-    pfActiveTab = "overview";
+    pfView = "reading";
     pfRender();
-    showToast("پروفایل با موفقیت ذخیره شد ✓");
+    showToast("پروفایل ذخیره شد ✓");
   } catch (err) {
     showToast("ذخیره نشد؛ دوباره تلاش کنید");
   } finally {
@@ -433,7 +441,11 @@ function pfReadWorksList() {
     const m = mangaDatabase.find(x => x.id === item.mangaId);
     if (m && !seen.has(m.id)) {
       seen.add(m.id);
-      works.push({ m, meta: `چپتر ${item.chapterNum} · ${item.pct}%` });
+      works.push({
+        m,
+        meta: `چپتر ${item.chapterNum} · ${item.pct}%`,
+        href: `manga.html?id=${m.id}&tab=chapters&resume=${item.chapterNum}&page=${item.pageIdx || 0}`
+      });
     }
   });
   Object.keys(readMap).forEach(idStr => {
@@ -442,205 +454,257 @@ function pfReadWorksList() {
     const m = mangaDatabase.find(x => x.id === id);
     if (m) {
       seen.add(id);
-      works.push({ m, meta: `${readMap[idStr].length} چپتر خوانده‌شده` });
+      works.push({
+        m,
+        meta: `${readMap[idStr].length} چپتر خوانده‌شده`,
+        href: `manga.html?id=${m.id}&tab=chapters`
+      });
     }
   });
   return works;
+}
+
+function pfBookmarkedList() {
+  const ids = Array.isArray(bookmarkedIds) ? bookmarkedIds : [];
+  return ids.map(id => mangaDatabase.find(x => x.id === id)).filter(Boolean);
 }
 
 function pfRender() {
   const root = document.getElementById("pf-root");
   if (!root) return;
 
+  const loggedIn = Boolean(pfSession && pfSession.user);
+  const hasNext = Boolean(pfGetNextUrl());
+
+  if (!loggedIn) {
+    root.innerHTML = `
+      <div class="pf-shell pf-guest-wrap">
+        <section class="pf-card">
+          <div class="pf-hero">
+            <div class="pf-squircle">
+              <div class="pf-squircle-fallback"><i class="fa-regular fa-user"></i></div>
+            </div>
+            <h1 class="pf-name">${hasNext ? "برای مطالعه وارد حسابت شو" : "حساب کاربری"}</h1>
+            <p class="pf-sub">${hasNext ? "پس از ورود یا ثبت‌نام، مستقیم به صفحه همان مانگا برمی‌گردی." : "برای مطالعه تمام مانگاها و دسترسی به کتابخانه شخصی وارد حسابت شو."}</p>
+          </div>
+          <div class="pf-body" style="padding-top:4px;">
+            ${pfSignupNotice ? `<div style="padding:12px 14px;border-radius:14px;background:rgba(16,185,129,0.14);border:1px solid rgba(52,211,153,0.35);color:#a7f3d0;font-size:.82rem;line-height:1.7;">${pfEsc(pfSignupNotice)}</div>` : ""}
+            <div class="pf-auth-switch">
+              <button type="button" class="pf-auth-tab ${pfAuthMode === "login" ? "is-active" : ""}" onclick="pfSwitchAuthMode('login')">ورود</button>
+              <button type="button" class="pf-auth-tab ${pfAuthMode === "signup" ? "is-active" : ""}" onclick="pfSwitchAuthMode('signup')">ثبت‌نام</button>
+            </div>
+            <form class="pf-form" onsubmit="pfHandleAuthSubmit(event)">
+              ${pfAuthMode === "signup" ? `
+                <div class="pf-field">
+                  <label for="pf-dname">نام نمایشی</label>
+                  <input id="pf-dname" type="text" placeholder="مثلاً: Mahdi" maxlength="40" required />
+                </div>` : ""}
+              <div class="pf-field">
+                <label for="pf-email">ایمیل</label>
+                <input id="pf-email" type="email" dir="ltr" placeholder="name@example.com" required />
+              </div>
+              <div class="pf-field">
+                <label for="pf-pass">رمز عبور (حداقل ۶ کاراکتر)</label>
+                <input id="pf-pass" type="password" dir="ltr" minlength="6" placeholder="••••••••" required />
+              </div>
+              <button type="submit" id="pf-auth-submit" class="btn-cta" style="width:100%;justify-content:center;">
+                ${pfAuthMode === "signup" ? "ایجاد حساب کاربری" : "ورود به حساب"}
+              </button>
+            </form>
+          </div>
+        </section>
+      </div>`;
+    return;
+  }
+
   const readMap = getReadChaptersMap();
   const totalCh = Object.values(readMap).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0);
   const readWorks = pfReadWorksList();
+  const bmWorks = pfBookmarkedList();
   const unreadNotifs = pfNotifs.filter(n => n.unread).length;
-  const rank = pfGetRank(totalCh);
-  const loggedIn = Boolean(pfSession && pfSession.user);
-  const displayName = loggedIn ? (pfProfile?.display_name || pfDefaultName()) : "کاربر مهمان";
-  const avatarUrl = loggedIn ? (pfProfile?.avatar_url || "") : "";
-  const hasNext = Boolean(pfGetNextUrl());
+  const lvl = pfGetLevelInfo(totalCh);
+  const displayName = pfProfile?.display_name || pfDefaultName();
+  const avatarUrl = pfProfile?.avatar_url || "";
+  const bannerCover = readWorks[0]?.m ? cv(readWorks[0].m.cover) : (bmWorks[0] ? cv(bmWorks[0].cover) : "");
 
-  const headerCard = loggedIn
-    ? `
-      <section class="pf-card">
-        <div class="pf-hero">
-          <div class="pf-avatar-ring">
-            ${avatarUrl
-              ? `<img src="${pfEsc(avatarUrl)}" alt="${pfEsc(displayName)}" />`
-              : `<div class="pf-avatar-fallback"><i class="fa-solid fa-user-astronaut"></i></div>`}
-          </div>
-          <h1 class="pf-name">${pfEsc(displayName)}</h1>
-          <div class="pf-sub">
-            <span class="pf-rank-chip"><i class="fa-solid ${rank.icon}"></i> ${rank.label}</span>
-            <span>${pfEsc(pfSession.user.email || "")}</span>
-          </div>
-        </div>
-        <div class="pf-tabs">
-          <button type="button" class="pf-tab-btn ${pfActiveTab === "overview" ? "is-active" : ""}" onclick="pfSwitchTab('overview')">پروفایل</button>
-          <button type="button" class="pf-tab-btn ${pfActiveTab === "edit" ? "is-active" : ""}" onclick="pfSwitchTab('edit')">ویرایش پروفایل</button>
-          <button type="button" class="pf-tab-btn ${pfActiveTab === "notifs" ? "is-active" : ""}" onclick="pfSwitchTab('notifs')">
-            اعلان‌ها ${unreadNotifs > 0 ? `<span class="pf-badge">${unreadNotifs}</span>` : ""}
-          </button>
-          <button type="button" class="pf-tab-btn is-danger" onclick="pfLogout()">خروج</button>
-        </div>
-      </section>`
-    : `
-      <section class="pf-card">
-        <div class="pf-hero">
-          <div class="pf-avatar-ring">
-            <div class="pf-avatar-fallback"><i class="fa-regular fa-user"></i></div>
-          </div>
-          <h1 class="pf-name">${hasNext ? "برای مطالعه وارد حسابت شو" : "حساب کاربری"}</h1>
-          <p class="pf-sub">${hasNext ? "پس از ورود یا ثبت‌نام، مستقیم به صفحه همان مانگا برمی‌گردی." : "برای مطالعه تمام مانگاها و ذخیره ابری لیست مطالعه وارد حسابت شو."}</p>
-        </div>
-        <div class="pf-body" style="padding-top:4px;">
-          ${pfSignupNotice ? `<div style="padding:12px 14px;border-radius:14px;background:rgba(16,185,129,0.14);border:1px solid rgba(52,211,153,0.35);color:#a7f3d0;font-size:.82rem;line-height:1.7;">${pfEsc(pfSignupNotice)}</div>` : ""}
-          <div class="pf-auth-switch">
-            <button type="button" class="pf-auth-tab ${pfAuthMode === "login" ? "is-active" : ""}" onclick="pfSwitchAuthMode('login')">ورود</button>
-            <button type="button" class="pf-auth-tab ${pfAuthMode === "signup" ? "is-active" : ""}" onclick="pfSwitchAuthMode('signup')">ثبت‌نام</button>
-          </div>
-          <form class="pf-form" onsubmit="pfHandleAuthSubmit(event)">
-            ${pfAuthMode === "signup" ? `
-              <div class="pf-field">
-                <label for="pf-dname">نام نمایشی</label>
-                <input id="pf-dname" type="text" placeholder="مثلاً: mahD" maxlength="40" required />
-              </div>` : ""}
-            <div class="pf-field">
-              <label for="pf-email">ایمیل</label>
-              <input id="pf-email" type="email" dir="ltr" placeholder="name@example.com" required />
-            </div>
-            <div class="pf-field">
-              <label for="pf-pass">رمز عبور (حداقل ۶ کاراکتر)</label>
-              <input id="pf-pass" type="password" dir="ltr" minlength="6" placeholder="••••••••" required />
-            </div>
-            <button type="submit" id="pf-auth-submit" class="btn-cta" style="width:100%;justify-content:center;">
-              ${pfAuthMode === "signup" ? "ایجاد حساب کاربری" : "ورود به حساب"}
-            </button>
-          </form>
-        </div>
-      </section>`;
-
-  let mainSection = "";
-  if (loggedIn && pfActiveTab === "edit") {
+  let panelHtml = "";
+  if (pfView === "edit") {
     const gallery = pfAvatarGallery();
-    mainSection = `
-      <section class="pf-card">
-        <div class="pf-body">
-          <h2 class="pf-sec-title">ویرایش پروفایل</h2>
-          <form class="pf-form" onsubmit="pfSaveProfileEdit(event)">
-            <div style="display:flex;align-items:center;gap:14px;">
-              <div class="pf-avatar-ring" id="pf-edit-preview" style="width:70px;height:70px;flex-shrink:0;">
-                ${pfSelectedAvatar
-                  ? `<img src="${pfEsc(pfSelectedAvatar)}" alt="آواتار" />`
-                  : `<div class="pf-avatar-fallback" style="font-size:1.5rem;"><i class="fa-solid fa-user-astronaut"></i></div>`}
-              </div>
-              <div style="flex:1;">
-                <label class="pf-util-btn" style="width:100%;">
-                  <i class="fa-solid fa-image"></i>
-                  <span>انتخاب عکس از گالری</span>
-                  <input type="file" accept="image/*" hidden onchange="pfHandleAvatarUpload(this)" />
-                </label>
-              </div>
-            </div>
-            <div class="pf-field">
-              <label for="pf-edit-name">نام نمایشی</label>
-              <input id="pf-edit-name" type="text" value="${pfEsc(displayName)}" maxlength="40" required />
-            </div>
-            <div class="pf-field">
-              <label>یا انتخاب آواتار مانگایی آماده</label>
-              <div class="pf-avatars">
-                ${gallery.map(av => `
-                  <button type="button" class="pf-av-opt ${pfSelectedAvatar === av.url ? "is-selected" : ""}" data-url="${pfEsc(av.url)}" onclick="pfPickAvatar('${pfEsc(av.url)}')" title="${pfEsc(av.label)}">
-                    <img src="${pfEsc(av.url)}" alt="${pfEsc(av.label)}" loading="lazy" />
-                  </button>`).join("")}
-              </div>
-            </div>
-            <button type="submit" id="pf-save-btn" class="btn-cta" style="width:100%;justify-content:center;">ذخیره تغییرات</button>
-          </form>
+    panelHtml = `
+      <section class="pf-panel">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <h2 style="font-size:1rem;font-weight:900;color:#f8fafc;">ویرایش پروفایل</h2>
+          <button type="button" onclick="pfSetView('reading')" class="pf-lvl-tag" style="cursor:pointer;">بازگشت</button>
         </div>
-      </section>`;
-  } else if (loggedIn && pfActiveTab === "notifs") {
-    mainSection = `
-      <section class="pf-card">
-        <div class="pf-body">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-            <h2 class="pf-sec-title">اعلان چپترهای جدید</h2>
-            ${unreadNotifs > 0 ? `<button type="button" onclick="pfMarkAllNotifsRead()" class="pf-rank-chip" style="cursor:pointer;">خوانده شد ✓</button>` : ""}
+        <form class="pf-form" onsubmit="pfSaveProfileEdit(event)">
+          <div style="display:flex;align-items:center;gap:14px;">
+            <div class="pf-squircle" id="pf-edit-preview" style="width:68px;height:68px;">
+              ${pfSelectedAvatar
+                ? `<img src="${pfEsc(pfSelectedAvatar)}" alt="آواتار" />`
+                : `<div class="pf-squircle-fallback" style="font-size:1.45rem;"><i class="fa-solid fa-user-astronaut"></i></div>`}
+            </div>
+            <label class="pf-util-btn" style="flex:1;">
+              <i class="fa-solid fa-image"></i>
+              <span>انتخاب عکس از گالری</span>
+              <input type="file" accept="image/*" hidden onchange="pfHandleAvatarUpload(this)" />
+            </label>
           </div>
-          ${pfNotifs.length
-            ? pfNotifs.map(n => `
-              <a href="manga.html?id=${n.manga.id}&tab=chapters" class="pf-notif-item">
-                <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <div class="pf-field">
+            <label for="pf-edit-name">نام نمایشی</label>
+            <input id="pf-edit-name" type="text" value="${pfEsc(displayName)}" maxlength="40" required />
+          </div>
+          <div class="pf-field">
+            <label>یا انتخاب آواتار مانگایی آماده</label>
+            <div class="pf-avatars">
+              ${gallery.map(av => `
+                <button type="button" class="pf-av-opt ${pfSelectedAvatar === av.url ? "is-selected" : ""}" data-url="${pfEsc(av.url)}" onclick="pfPickAvatar('${pfEsc(av.url)}')" title="${pfEsc(av.label)}">
+                  <img src="${pfEsc(av.url)}" alt="${pfEsc(av.label)}" loading="lazy" />
+                </button>`).join("")}
+            </div>
+          </div>
+          <button type="submit" id="pf-save-btn" class="btn-cta" style="width:100%;justify-content:center;">ذخیره تغییرات</button>
+        </form>
+      </section>`;
+  } else if (pfView === "bookmarks") {
+    panelHtml = `
+      <section class="pf-panel">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <h2 style="font-size:.98rem;font-weight:900;color:#f8fafc;">لیست مطالعه من</h2>
+          <span style="font-size:.74rem;color:#94a3b8;">${bmWorks.length} اثر</span>
+        </div>
+        ${bmWorks.length
+          ? `<div class="pf-bm-grid">
+              ${bmWorks.map(m => `
+                <a href="manga.html?id=${m.id}&tab=chapters" class="pf-bm-card">
+                  <div class="pf-bm-poster"><img src="${cv(m.cover)}" alt="${pfEsc(m.titleFa)}" loading="lazy" /></div>
+                  <div class="pf-bm-name">${pfEsc(m.titleFa)}</div>
+                </a>`).join("")}
+            </div>`
+          : `<div class="pf-empty">هنوز اثری به لیست من اضافه نکردی!</div>`}
+      </section>`;
+  } else if (pfView === "notifs") {
+    panelHtml = `
+      <section class="pf-panel">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <h2 style="font-size:.98rem;font-weight:900;color:#f8fafc;">اعلان چپترهای جدید</h2>
+          ${unreadNotifs > 0 ? `<button type="button" onclick="pfMarkAllNotifsRead()" class="pf-lvl-tag" style="cursor:pointer;">خوانده شد ✓</button>` : ""}
+        </div>
+        ${pfNotifs.length
+          ? `<div class="pf-history-list">
+              ${pfNotifs.map(n => `
+                <a href="manga.html?id=${n.manga.id}&tab=chapters" class="pf-hist-row">
                   <img src="${cv(n.manga.cover)}" alt="${pfEsc(n.manga.titleFa)}" loading="lazy" />
-                  <div style="min-width:0;">
-                    <div style="font-size:.86rem;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${pfEsc(n.manga.titleFa)}</div>
-                    <div style="font-size:.74rem;color:#60a5fa;margin-top:2px;">چپتر ${n.chapterNum} منتشر شد</div>
+                  <div class="pf-hist-info">
+                    <div class="pf-hist-title">${pfEsc(n.manga.titleFa)}</div>
+                    <div class="pf-hist-sub">چپتر ${n.chapterNum} منتشر شد</div>
                   </div>
-                </div>
-                <span style="font-size:.76rem;font-weight:800;color:#93c5fd;flex-shrink:0;">مطالعه ←</span>
-              </a>`).join("")
-            : `<div class="pf-empty">اعلان جدیدی نداری—همه چپترهای آثارت رو خوندی!</div>`}
-        </div>
+                  <span class="pf-glass-cta">مطالعه</span>
+                </a>`).join("")}
+            </div>`
+          : `<div class="pf-empty">اعلان جدیدی نداری—همه چپترها رو خوندی!</div>`}
       </section>`;
-  } else if (loggedIn) {
-    mainSection = `
-      <section class="pf-card">
-        <div class="pf-body">
-          <h2 class="pf-sec-title">پروفایل من</h2>
-          <div class="pf-banner">
-            <div class="pf-banner-icon ${loggedIn ? "" : "is-gold"}">
-              <i class="fa-solid ${loggedIn ? "fa-cloud-arrow-up" : rank.icon}"></i>
-            </div>
-            <div class="pf-banner-text">
-              <div class="pf-banner-title">${loggedIn ? "همگام‌سازی ابری فعال است" : rank.label}</div>
-              <div class="pf-banner-sub">${loggedIn ? `رتبه فعلی شما: ${rank.label} · اطلاعات خودکار ذخیره می‌شوند` : "برای مطالعه مانگاها و ذخیره ابری لیستت، بالا وارد حسابت شو"}</div>
-            </div>
-            ${loggedIn ? `<button type="button" class="pf-banner-cta" onclick="pfSwitchTab('edit')" aria-label="ویرایش"><i class="fa-solid fa-pen"></i></button>` : ""}
-          </div>
-
-          <div class="pf-stat-box">
-            <div class="pf-stat-num">${readWorks.length}</div>
-            <div class="pf-stat-label">مانگا و مانهوای خوانده‌شده (${totalCh} چپتر)</div>
-          </div>
-
-          <div class="pf-stat-box" onclick="${loggedIn ? "pfSwitchTab('notifs')" : ""}" style="${loggedIn ? "cursor:pointer;" : ""}">
-            <div class="pf-stat-num">${unreadNotifs}</div>
-            <div class="pf-stat-label">اعلان چپتر جدید</div>
-          </div>
-
-          <div style="margin-top:6px;">
-            <h3 style="font-size:0.96rem;font-weight:900;color:#f8fafc;margin-bottom:10px;">آثار خوانده‌شده</h3>
-            ${readWorks.length
-              ? `<div class="pf-read-grid">
-                  ${readWorks.slice(0, 6).map(({ m, meta }) => `
-                    <a href="manga.html?id=${m.id}&tab=chapters" class="pf-work-card">
-                      <img src="${cv(m.cover)}" alt="${pfEsc(m.titleFa)}" loading="lazy" />
-                      <div class="pf-work-overlay">
-                        <div class="pf-work-title">${pfEsc(m.titleFa)}</div>
-                        <div class="pf-work-meta">${pfEsc(meta)}</div>
-                      </div>
-                    </a>`).join("")}
-                </div>`
-              : `<div class="pf-empty">هنوز اثری نخوندی—یه مانگا باز کن تا اینجا نمایش داده بشه!</div>`}
-          </div>
-
-          <div class="pf-util-row">
-            <button type="button" class="pf-util-btn" onclick="openRandomManga()">
-              <i class="fa-solid fa-dice"></i>
-              <span>پیشنهاد شانسی</span>
-            </button>
-            <button type="button" class="pf-util-btn" onclick="installBluApp()">
-              <i class="fa-solid fa-mobile-screen-button"></i>
-              <span>نصب اپلیکیشن</span>
-            </button>
-          </div>
+  } else {
+    panelHtml = `
+      <section class="pf-panel">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <h2 style="font-size:.98rem;font-weight:900;color:#f8fafc;">آخرین مطالعه‌ها</h2>
+          <span style="font-size:.74rem;color:#94a3b8;">${readWorks.length} اثر</span>
         </div>
+        ${readWorks.length
+          ? `<div class="pf-history-list">
+              ${readWorks.slice(0, 6).map(({ m, meta, href }) => `
+                <a href="${href}" class="pf-hist-row">
+                  <img src="${cv(m.cover)}" alt="${pfEsc(m.titleFa)}" loading="lazy" />
+                  <div class="pf-hist-info">
+                    <div class="pf-hist-title">${pfEsc(m.titleFa)}</div>
+                    <div class="pf-hist-sub">${pfEsc(meta)}</div>
+                  </div>
+                  <span class="pf-glass-cta">ادامه</span>
+                </a>`).join("")}
+            </div>`
+          : `<div class="pf-empty">هنوز اثری نخوندی—یه مانگا باز کن تا اینجا بیاد!</div>`}
       </section>`;
   }
 
-  root.innerHTML = `<div class="pf-shell">${headerCard}${mainSection}</div>`;
+  root.innerHTML = `
+    <div class="pf-shell">
+      <section class="pf-banner-wrap">
+        <div class="pf-cover-strip">
+          ${bannerCover ? `<img src="${bannerCover}" alt="" aria-hidden="true" />` : ""}
+          <div class="pf-cover-dots"></div>
+          <div class="pf-cover-fade"></div>
+          <div class="pf-top-actions">
+            <button type="button" class="pf-icon-pill ${pfView === "notifs" ? "is-active" : ""}" onclick="pfSetView('notifs')" aria-label="اعلان‌ها">
+              <i class="fa-regular fa-bell"></i>
+              ${unreadNotifs > 0 ? `<span class="pf-dot-badge">${unreadNotifs}</span>` : ""}
+            </button>
+            <button type="button" class="pf-icon-pill ${pfView === "edit" ? "is-active" : ""}" onclick="pfSetView('edit')" aria-label="ویرایش پروفایل">
+              <i class="fa-solid fa-pen"></i>
+            </button>
+            <button type="button" class="pf-icon-pill is-danger" onclick="pfLogout()" aria-label="خروج">
+              <i class="fa-solid fa-right-from-bracket"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="pf-identity">
+          <div class="pf-squircle">
+            ${avatarUrl
+              ? `<img src="${pfEsc(avatarUrl)}" alt="${pfEsc(displayName)}" />`
+              : `<div class="pf-squircle-fallback"><i class="fa-solid fa-user-astronaut"></i></div>`}
+          </div>
+          <div class="pf-id-meta">
+            <div class="pf-name-row">
+              <h1 class="pf-name">${pfEsc(displayName)}</h1>
+              <span class="pf-lvl-tag">سطح ${lvl.lvl} · ${lvl.label}</span>
+            </div>
+            <div class="pf-email-txt">${pfEsc(pfSession.user.email || "")}</div>
+          </div>
+        </div>
+
+        <div class="pf-xp-box">
+          <div class="pf-xp-head">
+            <span>پیشرفت سطح مطالعه</span>
+            <span>${lvl.isMax ? "حداکثر سطح!" : `${lvl.remain} چپتر تا سطح بعدی`}</span>
+          </div>
+          <div class="pf-xp-track"><div class="pf-xp-fill" style="width:${lvl.pct}%"></div></div>
+        </div>
+      </section>
+
+      <section class="pf-bento">
+        <button type="button" class="pf-bento-tile is-blue" onclick="pfSetView('reading')">
+          <div class="pf-bento-num">${totalCh}</div>
+          <div class="pf-bento-lbl">چپتر خوانده</div>
+        </button>
+        <button type="button" class="pf-bento-tile is-amber" onclick="pfSetView('reading')">
+          <div class="pf-bento-num">${readWorks.length}</div>
+          <div class="pf-bento-lbl">آثار من</div>
+        </button>
+        <button type="button" class="pf-bento-tile is-cyan" onclick="pfSetView('bookmarks')">
+          <div class="pf-bento-num">${bmWorks.length}</div>
+          <div class="pf-bento-lbl">لیست من</div>
+        </button>
+      </section>
+
+      <div class="pf-seg">
+        <button type="button" class="pf-seg-btn ${pfView === "reading" ? "is-active" : ""}" onclick="pfSetView('reading')">مطالعه‌ها</button>
+        <button type="button" class="pf-seg-btn ${pfView === "bookmarks" ? "is-active" : ""}" onclick="pfSetView('bookmarks')">لیست من</button>
+        <button type="button" class="pf-seg-btn ${pfView === "notifs" ? "is-active" : ""}" onclick="pfSetView('notifs')">اعلان‌ها${unreadNotifs > 0 ? ` (${unreadNotifs})` : ""}</button>
+      </div>
+
+      ${panelHtml}
+
+      <div class="pf-util-row">
+        <button type="button" class="pf-util-btn" onclick="openRandomManga()">
+          <i class="fa-solid fa-dice"></i>
+          <span>پیشنهاد شانسی</span>
+        </button>
+        <button type="button" class="pf-util-btn" onclick="installBluApp()">
+          <i class="fa-solid fa-mobile-screen-button"></i>
+          <span>نصب اپلیکیشن</span>
+        </button>
+      </div>
+    </div>`;
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
