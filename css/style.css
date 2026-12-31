@@ -1697,3 +1697,37 @@ body.bars-hidden .mobile-tabbar {
     transform: none;
   }
 }
+
+/* ==========================================================================
+   v26: Pro Reader Warm Eye-Care Filter & Adaptive Detail Accent Color
+   ========================================================================== */
+.pr-warm-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  background: rgba(255, 168, 64, 0.16);
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+#reader-overlay.pr-warm-on .pr-warm-overlay {
+  opacity: 1;
+}
+
+#detail-hero.has-adaptive-accent .hero-poster {
+  box-shadow:
+    0 24px 60px -16px rgba(0, 0, 0, 0.92),
+    0 0 48px -10px var(--work-accent-glow, rgba(59, 130, 246, 0.45));
+  border-color: var(--work-accent-border, var(--border-strong));
+  transition: box-shadow 600ms ease, border-color 600ms ease, transform 240ms var(--ease-enter);
+}
+#detail-hero.has-adaptive-accent .btn-cta {
+  background: linear-gradient(135deg, var(--work-accent, #3b82f6), var(--work-accent-deep, #2563eb));
+  box-shadow: 0 10px 28px -8px var(--work-accent-glow, rgba(59, 130, 246, 0.5));
+  transition: background 500ms ease, box-shadow 500ms ease, transform 90ms ease;
+}
+#detail-hero.has-adaptive-accent .detail-tab-btn.is-active {
+  color: var(--work-accent-soft, #93c5fd);
+  border-bottom-color: var(--work-accent, #3b82f6);
+}
