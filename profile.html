@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>پروفایل کاربری | بلو مانگا</title>
+  <meta name="theme-color" content="#030714" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Vazirmatn:wght@400;500;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="css/style.css?v=33" />
+  <link rel="stylesheet" href="profile/profile.css?v=43" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand-lockup" aria-label="بلو مانگا - صفحه اصلی">
+        <span class="brand-mark" aria-hidden="true">青</span>
+        <span class="brand-text">
+          <strong>بلو مانگا</strong>
+          <span>پروفایل کاربری</span>
+        </span>
+      </a>
+      <nav class="nav-links" aria-label="منوی اصلی">
+        <a href="index.html">صفحه اصلی</a>
+        <a href="index.html#archive-sec">کتابخانه</a>
+        <a href="profile.html" style="color:#60a5fa;font-weight:800;">پروفایل</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="search-trigger" onclick="openSpotlight()" aria-label="جستجوی مانگا">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <span>جستجوی مانگا...</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="pf-main">
+    <div class="container" id="pf-root"></div>
+  </main>
+
+  <nav class="mobile-tabbar" aria-label="ناوبری موبایل">
+    <a href="index.html" class="tab-btn"><i class="fa-solid fa-house" aria-hidden="true"></i><span>خانه</span></a>
+    <a href="index.html#archive-sec" class="tab-btn"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>کتابخانه</span></a>
+    <button type="button" class="tab-btn" onclick="openSpotlight()"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>جستجو</span></button>
+    <a href="profile.html" class="tab-btn is-active"><i class="fa-solid fa-user" aria-hidden="true"></i><span>پروفایل</span></a>
+  </nav>
+
+  <div id="toast-box" class="toast-pill" role="status" aria-live="polite"></div>
+
+  <script src="js/covers.js"></script>
+  <script src="js/data.js?v=13"></script>
+  <script src="js/common.js?v=26"></script>
+  <script src="profile/profile.js?v=43" defer></script>
+</body>
+</html>
