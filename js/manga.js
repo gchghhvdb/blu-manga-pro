@@ -243,6 +243,20 @@ function renderChaptersList() {
   const maxChNum = allNums.length ? Math.max(...allNums) : null;
   const chCountEl = document.getElementById("d-ch-count");
   if (chCountEl) chCountEl.textContent = `${allNums.length} چپتر`;
+
+  if (!isBluLoggedIn()) {
+    const nextPath = encodeURIComponent(location.pathname.split("/").pop() + location.search);
+    box.innerHTML = `
+      <div style="max-width:340px;aspect-ratio:1/1;margin:14px auto 6px;padding:28px 22px;border-radius:26px;background:linear-gradient(155deg,rgba(255,255,255,0.08),rgba(37,99,235,0.11) 55%,rgba(15,23,42,0.58));border:1px solid rgba(148,163,184,0.28);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 20px 50px rgba(0,0,0,0.45),inset 0 1px 0 rgba(255,255,255,0.22);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;">
+        <div style="width:62px;height:62px;border-radius:18px;background:rgba(37,99,235,0.22);border:1px solid rgba(96,165,250,0.42);display:flex;align-items:center;justify-content:center;color:#93c5fd;font-size:1.55rem;box-shadow:0 10px 26px rgba(37,99,235,0.3);">
+          <i class="fa-solid fa-lock"></i>
+        </div>
+        <h3 style="font-size:1.08rem;font-weight:900;color:#f8fafc;">برای مطالعه وارد حسابت شو</h3>
+        <p style="font-size:.84rem;color:#cbd5e1;line-height:1.75;max-width:260px;">برای مشاهده و خواندن چپترهای این اثر، ابتدا وارد حساب کاربری خود شوید یا ثبت‌نام کنید.</p>
+        <a href="profile.html?next=${nextPath}" style="margin-top:4px;padding:11px 28px;border-radius:14px;background:linear-gradient(135deg,rgba(37,99,235,0.92),rgba(59,130,246,0.88));border:1px solid rgba(147,197,253,0.45);color:#fff;font-size:.86rem;font-weight:900;box-shadow:0 10px 26px rgba(37,99,235,0.4);text-decoration:none;">ورود / ثبت‌نام</a>
+      </div>`;
+    return;
+  }
   let nums = allNums.slice().sort((a, b) => chapterDesc ? b - a : a - b);
   if (chapterSearch.trim()) nums = nums.filter(n => String(n).includes(chapterSearch.trim()));
 
@@ -267,7 +281,7 @@ function renderChaptersList() {
               ${n === maxChNum ? '<span class="pill pill-new">جدید</span>' : ""}
               ${isRead ? '<span class="pill pill-read">خوانده‌شده ✓</span>' : ""}
             </span>
-            <span style="font-size:.78rem;color:#60a5fa;font-weight:700;">مطالعه ←</span>
+            <span style="padding:6px 15px;border-radius:11px;background:rgba(96,165,250,0.13);border:1px solid rgba(147,197,253,0.34);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 rgba(255,255,255,0.18),0 4px 12px rgba(0,0,0,0.22);font-size:.78rem;color:#e0f2fe;font-weight:800;flex-shrink:0;">مطالعه</span>
           </button>`;
       }).join("")}
     </div>`;
@@ -754,9 +768,9 @@ function showLoginRequiredModal() {
           <i class="fa-solid fa-lock"></i>
         </div>
         <h3 style="font-size:1.1rem;font-weight:900;color:#f8fafc;margin-bottom:8px;">ورود برای مطالعه چپتر</h3>
-        <p style="font-size:.84rem;color:#94a3b8;line-height:1.7;margin-bottom:18px;">برای خواندن تمام مانگاها و مانهواهای بلو مانگا، ابتدا وارد حساب کاربری خود شوید یا رایگان ثبت‌نام کنید.</p>
+        <p style="font-size:.84rem;color:#94a3b8;line-height:1.7;margin-bottom:18px;">برای خواندن تمام مانگاها و مانهواهای بلو مانگا، ابتدا وارد حساب کاربری خود شوید یا ثبت‌نام کنید.</p>
         <div style="display:grid;gap:10px;">
-          <a href="profile.html?next=${nextPath}" class="btn-cta" style="width:100%;justify-content:center;">ورود / ثبت‌نام رایگان</a>
+          <a href="profile.html?next=${nextPath}" class="btn-cta" style="width:100%;justify-content:center;">ورود / ثبت‌نام</a>
           <button type="button" onclick="document.getElementById('blu-login-gate')?.remove()" class="btn-secondary" style="width:100%;justify-content:center;">بستن</button>
         </div>
       </div>`;
