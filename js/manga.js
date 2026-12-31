@@ -119,42 +119,6 @@ function applyAdaptiveAccentColor(imgEl) {
   else imgEl.addEventListener("load", extract, { once: true });
 }
 
-/* ---------- v26: Giscus Real Shared Comments (GitHub Discussions) ---------- */
-const GISCUS_CFG = {
-  repo: "gchghhvdb/blu-manga-pro",
-  repoId: "R_kgDOWlMXqw",
-  category: "General",
-  categoryId: "DIC_kwDOWlMXq84DO2O4"
-};
-
-let _giscusLoadedFor = null;
-function loadGiscusComments(manga) {
-  const wrap = document.getElementById("giscus-wrap");
-  const host = document.getElementById("giscus-thread");
-  if (!wrap || !host || !manga || !GISCUS_CFG.categoryId) return;
-  if (_giscusLoadedFor === manga.id) return;
-  _giscusLoadedFor = manga.id;
-  wrap.style.display = "block";
-  host.innerHTML = "";
-  const s = document.createElement("script");
-  s.src = "https://giscus.app/client.js";
-  s.async = true;
-  s.crossOrigin = "anonymous";
-  s.setAttribute("data-repo", GISCUS_CFG.repo);
-  s.setAttribute("data-repo-id", GISCUS_CFG.repoId);
-  s.setAttribute("data-category", GISCUS_CFG.category);
-  s.setAttribute("data-category-id", GISCUS_CFG.categoryId);
-  s.setAttribute("data-mapping", "specific");
-  s.setAttribute("data-term", `manga-${manga.id}`);
-  s.setAttribute("data-strict", "0");
-  s.setAttribute("data-reactions-enabled", "1");
-  s.setAttribute("data-emit-metadata", "0");
-  s.setAttribute("data-input-position", "top");
-  s.setAttribute("data-theme", "transparent_dark");
-  s.setAttribute("data-lang", "fa");
-  host.appendChild(s);
-}
-
 let prBgTheme = localStorage.getItem("prBgTheme") || "oled"; // oled | dark | sepia
 const PR_BG_MAP = {
   oled: { bg: "#000000", label: "مشکی OLED" },
@@ -309,50 +273,140 @@ function renderChaptersList() {
     </div>`;
 }
 
-/* ---------- Comments ---------- */
-function commentKey() { return "blueManga_comments_" + activeMangaId; }
-function getComments() { try { return JSON.parse(localStorage.getItem(commentKey()) || "[]"); } catch (e) { return []; } }
+/* ---------- Comments (Supabase Live Shared — No Login Required) ---------- */
+const SB_URL = "https://heozduhefvdrbqutcigx.supabase.co";
+const SB_KEY = "sb_publishable_lgKxpuF3aYr-WeBQAYLPGA_k7axljBm";
+let _cachedComments = [];
+let _lastCommentAt = 0;
 
-function renderComments() {
-  loadGiscusComments(currentManga);
-  const list = getComments();
+function escHtml(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function fmtCommentAgo(iso) {
+  if (!iso) return "";
+  const diff = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diff < 60) return "همین الان";
+  if (diff < 3600) return `${Math.floor(diff / 60)} دقیقه پیش`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} ساعت پیش`;
+  if (diff < 86400 * 30) return `${Math.floor(diff / 86400)} روز پیش`;
+  try { return new Date(iso).toLocaleDateString("fa-IR"); } catch (e) { return ""; }
+}
+
+function paintCommentsList(list) {
   const cnt = document.getElementById("tab-comments-count");
   if (cnt) cnt.textContent = String(list.length);
   const box = document.getElementById("comments-list");
   if (!box) return;
   if (!list.length) {
-    box.innerHTML = '<div style="padding:28px;text-align:center;color:var(--text-secondary);font-size:.84rem;">اولین نفری باشید که درباره این مانگا نظر می‌نویسد.</div>';
+    box.innerHTML = '<div style="padding:28px;text-align:center;color:var(--text-secondary);font-size:.84rem;">اولین نفری باشید که درباره این اثر دیدگاه می‌نویسد.</div>';
     return;
   }
-  box.innerHTML = list.map((c, idx) => `
+  box.innerHTML = list.map(c => {
+    const safeAuthor = escHtml(c.author || c.name || "خواننده بلو مانگا");
+    const safeBody = escHtml(c.body || c.text || "");
+    const rate = Number(c.rate) || 5;
+    const ago = fmtCommentAgo(c.created_at || c.date);
+    return `
     <article style="padding:16px;border-radius:var(--radius-lg);background:var(--bg-surface);border:1px solid var(--border-subtle);">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-        <strong style="font-size:.88rem;">${c.name}</strong>
-        <span class="pill pill-gold" style="font-size:.7rem;">★ ${c.rate}/5</span>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <strong style="font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safeAuthor}</strong>
+          ${ago ? `<span style="font-size:.72rem;color:var(--text-secondary);flex-shrink:0;">${ago}</span>` : ""}
+        </div>
+        <span class="pill pill-gold" style="font-size:.7rem;flex-shrink:0;">★ ${rate}/5</span>
       </div>
       ${c.spoiler
-        ? `<button type="button" onclick="this.nextElementSibling.hidden=false;this.hidden=true" class="pill pill-accent">حاوی اسپویل — برای نمایش کلیک کنید</button><p hidden style="font-size:.86rem;color:#cbd5e1;line-height:1.7;">${c.text}</p>`
-        : `<p style="font-size:.86rem;color:#cbd5e1;line-height:1.7;">${c.text}</p>`}
-    </article>`).join("");
+        ? `<button type="button" onclick="this.nextElementSibling.hidden=false;this.hidden=true" class="pill pill-accent">حاوی اسپویل — برای نمایش کلیک کنید</button><p hidden style="font-size:.86rem;color:#cbd5e1;line-height:1.75;white-space:pre-wrap;word-break:break-word;margin-top:6px;">${safeBody}</p>`
+        : `<p style="font-size:.86rem;color:#cbd5e1;line-height:1.75;white-space:pre-wrap;word-break:break-word;">${safeBody}</p>`}
+    </article>`;
+  }).join("");
 }
 
-function submitComment() {
-  const name = document.getElementById("c-name").value.trim() || "خواننده بلو مانگا";
-  const text = document.getElementById("c-text").value.trim();
-  if (!text) { showToast("متن دیدگاه را بنویسید"); return; }
-  const list = getComments();
-  list.unshift({
-    name,
-    rate: document.getElementById("c-rate").value,
-    text,
-    spoiler: document.getElementById("c-spoiler").checked,
-    date: Date.now()
-  });
-  try { localStorage.setItem(commentKey(), JSON.stringify(list)); } catch (e) {}
-  document.getElementById("c-text").value = "";
-  renderComments();
-  loadGiscusComments(currentManga);
-  showToast("دیدگاه شما ثبت شد");
+async function renderComments() {
+  const nameInput = document.getElementById("c-name");
+  if (nameInput && !nameInput.value) {
+    try {
+      const savedName = localStorage.getItem("blu_comment_name");
+      if (savedName) nameInput.value = savedName;
+    } catch (e) {}
+  }
+  const box = document.getElementById("comments-list");
+  if (box && !_cachedComments.length) {
+    box.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-secondary);font-size:.82rem;">در حال بارگذاری دیدگاه‌ها...</div>';
+  }
+  try {
+    const res = await fetch(
+      `${SB_URL}/rest/v1/comments?manga_id=eq.${encodeURIComponent(activeMangaId)}&select=id,manga_id,author,rate,body,spoiler,created_at&order=created_at.desc&limit=100`,
+      { headers: { apikey: SB_KEY }, cache: "no-store" }
+    );
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const rows = await res.json();
+    _cachedComments = Array.isArray(rows) ? rows : [];
+    paintCommentsList(_cachedComments);
+  } catch (e) {
+    paintCommentsList(_cachedComments);
+  }
+}
+
+async function submitComment() {
+  const now = Date.now();
+  if (now - _lastCommentAt < 12000) {
+    showToast("لطفاً چند ثانیه صبر کنید و دوباره ارسال کنید");
+    return;
+  }
+  const nameEl = document.getElementById("c-name");
+  const rateEl = document.getElementById("c-rate");
+  const textEl = document.getElementById("c-text");
+  const spEl = document.getElementById("c-spoiler");
+  const author = (nameEl ? nameEl.value.trim() : "").slice(0, 60) || "خواننده بلو مانگا";
+  const body = (textEl ? textEl.value.trim() : "").slice(0, 1000);
+  const rate = Math.min(5, Math.max(1, Number(rateEl ? rateEl.value : 5) || 5));
+  const spoiler = Boolean(spEl && spEl.checked);
+  if (!body) { showToast("متن دیدگاه را بنویسید"); return; }
+
+  const btn = document.querySelector('#panel-comments button[onclick="submitComment()"]');
+  const oldLabel = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "در حال ارسال..."; }
+
+  try {
+    const res = await fetch(`${SB_URL}/rest/v1/comments`, {
+      method: "POST",
+      headers: {
+        apikey: SB_KEY,
+        "Content-Type": "application/json",
+        Prefer: "return=representation"
+      },
+      body: JSON.stringify({
+        manga_id: Number(activeMangaId),
+        author,
+        rate,
+        body,
+        spoiler
+      })
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const created = await res.json();
+    const row = Array.isArray(created) && created[0]
+      ? created[0]
+      : { manga_id: Number(activeMangaId), author, rate, body, spoiler, created_at: new Date().toISOString() };
+    _lastCommentAt = Date.now();
+    _cachedComments.unshift(row);
+    try { if (nameEl && nameEl.value.trim()) localStorage.setItem("blu_comment_name", nameEl.value.trim()); } catch (e) {}
+    if (textEl) textEl.value = "";
+    if (spEl) spEl.checked = false;
+    paintCommentsList(_cachedComments);
+    showToast("دیدگاه شما ثبت شد ✓");
+  } catch (e) {
+    showToast("خطا در ثبت دیدگاه؛ دوباره تلاش کنید");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = oldLabel || "ارسال دیدگاه"; }
+  }
 }
 
 /* ---------- Similar Manga ---------- */
