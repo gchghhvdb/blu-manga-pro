@@ -58,17 +58,77 @@ function decodeHeroCover(src, timeoutMs = 360) {
   });
 }
 
-function toggleHeroBookmark(id, btn) {
-  toggleBookmark(id);
-  const isSaved = bookmarkedIds.includes(id);
-  if (btn) {
-    btn.setAttribute("aria-label", isSaved ? "حذف از لیست من" : "افزودن به لیست من");
-    btn.innerHTML = `<i class="${isSaved ? "fa-solid" : "fa-regular"} fa-bookmark" style="color:${isSaved ? "#60a5fa" : "inherit"}" aria-hidden="true"></i>`;
+const _heroColorCache = {};
+
+function applyHeroAccentFromCover(coverSrc) {
+  const stage = document.getElementById("hero-stage");
+  if (!stage || !coverSrc) return;
+
+  const paint = (c) => {
+    stage.style.setProperty("--hero-accent", `rgb(${c.r}, ${c.g}, ${c.b})`);
+    stage.style.setProperty("--hero-accent-glow", `rgba(${c.r}, ${c.g}, ${c.b}, 0.58)`);
+  };
+
+  if (_heroColorCache[coverSrc]) {
+    paint(_heroColorCache[coverSrc]);
+    return;
+  }
+
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    try {
+      const c = document.createElement("canvas");
+      c.width = 24; c.height = 24;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, 24, 24);
+      const data = ctx.getImageData(0, 0, 24, 24).data;
+      let bestR = 59, bestG = 130, bestB = 246, bestScore = -1;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        const sat = max === 0 ? 0 : (max - min) / max;
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        if (lum < 0.18 || lum > 0.84) continue;
+        const score = sat * 1.55 + (1 - Math.abs(lum - 0.5));
+        if (score > bestScore) { bestScore = score; bestR = r; bestG = g; bestB = b; }
+      }
+      // Keep vibrant & legible with white button text
+      const res = {
+        r: Math.min(228, Math.max(36, Math.round(bestR * 0.88 + 18))),
+        g: Math.min(210, Math.max(36, Math.round(bestG * 0.88 + 18))),
+        b: Math.min(238, Math.max(42, Math.round(bestB * 0.88 + 18)))
+      };
+      _heroColorCache[coverSrc] = res;
+      paint(res);
+    } catch (e) {}
+  };
+  img.src = coverSrc;
+}
+
+function syncStaticHeroButtons(m) {
+  if (!m) return;
+  const readBtn = document.getElementById("hero-btn-read");
+  const infoBtn = document.getElementById("hero-btn-info");
+  const bmBtn = document.getElementById("hero-btn-bm");
+  if (readBtn) readBtn.href = `manga.html?id=${m.id}&tab=chapters`;
+  if (infoBtn) infoBtn.href = `manga.html?id=${m.id}&tab=info`;
+  if (bmBtn) {
+    const isSaved = bookmarkedIds.includes(m.id);
+    bmBtn.setAttribute("aria-label", isSaved ? "حذف از لیست من" : "افزودن به لیست من");
+    bmBtn.innerHTML = `<i class="${isSaved ? "fa-solid" : "fa-regular"} fa-bookmark" style="color:${isSaved ? "#60a5fa" : "inherit"}" aria-hidden="true"></i>`;
   }
 }
 
+function toggleCurrentHeroBookmark() {
+  if (!featuredList.length) return;
+  const m = featuredList[heroIdx % featuredList.length];
+  if (!m) return;
+  toggleBookmark(m.id);
+  syncStaticHeroButtons(m);
+}
+
 function buildHeroMarkup(m) {
-  const isSaved = bookmarkedIds.includes(m.id);
   return `
     <div class="hero-info">
       <div class="hero-meta-row">
@@ -83,16 +143,6 @@ function buildHeroMarkup(m) {
         <p class="hero-en" dir="ltr">${m.titleEn} · ${m.jpTitle || ""}</p>
       </div>
       <p class="hero-synopsis">${m.synopsis || ""}</p>
-      <div class="hero-cta-row">
-        <a href="manga.html?id=${m.id}&tab=chapters" class="btn-cta">
-          <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i>
-          <span>شروع مطالعه</span>
-        </a>
-        <a href="manga.html?id=${m.id}&tab=info" class="btn-secondary">جزئیات اثر</a>
-        <button type="button" onclick="toggleHeroBookmark(${m.id}, this)" class="icon-square" aria-label="${isSaved ? "حذف از لیست من" : "افزودن به لیست من"}">
-          <i class="${isSaved ? "fa-solid" : "fa-regular"} fa-bookmark" style="color:${isSaved ? "#60a5fa" : "inherit"}" aria-hidden="true"></i>
-        </button>
-      </div>
     </div>
     <div class="hero-poster-col">
       <div class="hero-aura" aria-hidden="true"></div>
@@ -140,6 +190,8 @@ function renderHero(opts = {}) {
     if (bg) bg.style.backgroundImage = `url('${thumbUrl(m.cover)}')`;
     if (jp) jp.textContent = m.jpTitle || "";
     content.innerHTML = buildHeroMarkup(m);
+    syncStaticHeroButtons(m);
+    applyHeroAccentFromCover(cv(m.cover));
     bindHeroPosterTilt();
     renderHeroDots();
     restartHeroTimer();
