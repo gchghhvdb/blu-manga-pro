@@ -1540,3 +1540,129 @@ body::before {
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
+
+/* ==========================================================================
+   v23 Flagship Polish: Medals, Reader Pill, Spotlight Filters & PWA Chip
+   ========================================================================== */
+.rank-num.is-gold {
+  background: linear-gradient(135deg, #fde047, #f59e0b);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0;
+  filter: drop-shadow(0 4px 12px rgba(245, 158, 11, 0.45));
+}
+.rank-num.is-silver {
+  background: linear-gradient(135deg, #f8fafc, #94a3b8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0;
+  filter: drop-shadow(0 4px 12px rgba(148, 163, 184, 0.38));
+}
+.rank-num.is-bronze {
+  background: linear-gradient(135deg, #fdba74, #c2410c);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0;
+  filter: drop-shadow(0 4px 12px rgba(194, 65, 12, 0.42));
+}
+
+.spot-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px 4px;
+  flex-wrap: wrap;
+}
+.spot-chip {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+.spot-chip.is-active {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: rgba(96, 165, 250, 0.55);
+  color: #ffffff;
+}
+
+.pill-new {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.26), rgba(244, 63, 94, 0.18));
+  border-color: rgba(251, 113, 133, 0.5);
+  color: #fecdd3;
+  font-size: 0.66rem;
+  padding: 2px 8px;
+}
+.pill-read {
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #86efac;
+  font-size: 0.66rem;
+  padding: 2px 8px;
+}
+
+/* Floating subtle page badge inside Pro Reader */
+.pr-float-pill {
+  position: absolute;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  left: 14px;
+  z-index: 15;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(5, 8, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  font-size: 0.72rem;
+  font-weight: 800;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: opacity 200ms ease;
+}
+#reader-overlay:not(.pro-reader-hud-hidden) .pr-float-pill {
+  opacity: 0;
+}
+
+/* Sleek end-of-chapter card for Vertical Scroll / Manhwa mode */
+.pr-scroll-footer {
+  max-width: 48rem;
+  margin: 28px auto 0;
+  padding: 22px 18px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(17, 24, 46, 0.94), rgba(8, 12, 24, 0.96));
+  border: 1px solid rgba(96, 165, 250, 0.25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+/* Subtle dismissible PWA install banner */
+.pwa-banner {
+  position: fixed;
+  bottom: calc(74px + env(safe-area-inset-bottom));
+  inset-inline: 14px;
+  max-width: 440px;
+  margin: 0 auto;
+  z-index: 60;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(15, 23, 48, 0.96), rgba(9, 13, 28, 0.98));
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+@media (min-width: 960px) {
+  .pwa-banner { bottom: 20px; }
+}
