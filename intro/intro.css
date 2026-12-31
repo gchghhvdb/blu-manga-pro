@@ -1,0 +1,312 @@
+/* ==========================================================================
+   v32: Shueisha MANGA MILLION-Inspired 2-Stage Pure-Code Opening Animation
+   ========================================================================== */
+.mm-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  display: none;
+  overflow: hidden;
+  background: #f6f3ec;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mm-intro.is-active { display: block; }
+.mm-intro.is-closing { opacity: 0; transform: scale(1.04); pointer-events: none; }
+
+/* Stage 1: Off-white Manga Paper Splash */
+.mm-stage-1 {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+  background: #f7f4ed;
+  color: #0b0d14;
+  z-index: 2;
+  transition: opacity 220ms ease, transform 240ms ease;
+}
+.mm-intro.is-stage-2 .mm-stage-1 {
+  opacity: 0;
+  transform: scale(1.08);
+  pointer-events: none;
+}
+.mm-paper-dots {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.08;
+  background-image: radial-gradient(#0b0d14 1.2px, transparent 1.2px);
+  background-size: 10px 10px;
+}
+.mm-bubble-top {
+  position: relative;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 3px solid #0b0d14;
+  box-shadow: 4px 4px 0 #0b0d14;
+  font-size: 0.86rem;
+  font-weight: 900;
+  color: #0b0d14;
+  animation: mmPopIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.mm-bubble-top::after {
+  content: "";
+  position: absolute;
+  bottom: -10px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: 14px;
+  height: 14px;
+  background: #ffffff;
+  border-right: 3px solid #0b0d14;
+  border-bottom: 3px solid #0b0d14;
+}
+.mm-logo-stack {
+  text-align: center;
+  line-height: 1;
+  animation: mmPopIn 420ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+.mm-logo-en {
+  font-family: 'Vazirmatn', system-ui, sans-serif;
+  font-size: clamp(2.4rem, 11vw, 4.4rem);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  color: #0b0d14;
+}
+.mm-logo-en span {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 8px;
+  color: #ffffff;
+  background: #0b0d14;
+  border: 3px solid #0b0d14;
+  box-shadow: 4px 4px 0 #2563eb;
+}
+.mm-logo-fa {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  color: #1d4ed8;
+  margin-top: 8px;
+}
+.mm-bar-wrap {
+  width: min(300px, 82vw);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+.mm-bar-track {
+  width: 100%;
+  height: 11px;
+  background: #ffffff;
+  border: 2.5px solid #0b0d14;
+  padding: 1.5px;
+  overflow: hidden;
+}
+.mm-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: #0b0d14;
+  transition: width 80ms linear;
+}
+.mm-counter {
+  font-family: ui-monospace, monospace;
+  font-size: 0.86rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #0b0d14;
+}
+.mm-presented {
+  position: absolute;
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  color: #475569;
+}
+.mm-presented strong { color: #0b0d14; }
+
+/* Stage 2: Fullscreen B&W Manga Panel Burst + Sticker Crest + Shout Bubbles */
+.mm-stage-2 {
+  position: absolute;
+  inset: 0;
+  background: #090b10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+  transition: opacity 180ms ease;
+}
+.mm-intro.is-stage-2 .mm-stage-2 {
+  opacity: 1;
+}
+.mm-panels-bg {
+  position: absolute;
+  inset: -40px -20px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  transform: rotate(-5deg) scale(1.1);
+  filter: grayscale(100%) contrast(1.25) brightness(0.45);
+}
+.mm-panel-strip {
+  height: 2560px;
+  background-image: url('../assets/panels/panels-1-a.webp');
+  background-repeat: repeat-y;
+  background-size: 100% 1280px;
+  will-change: transform;
+}
+.mm-panel-strip.s2, .mm-panel-strip.s4 {
+  background-image: url('../assets/panels/panels-1-b.webp');
+}
+.mm-intro.is-stage-2 .mm-panel-strip.s1,
+.mm-intro.is-stage-2 .mm-panel-strip.s3 {
+  animation: mmStripUp 4.5s linear infinite;
+}
+.mm-intro.is-stage-2 .mm-panel-strip.s2,
+.mm-intro.is-stage-2 .mm-panel-strip.s4 {
+  animation: mmStripDown 5s linear infinite;
+}
+@keyframes mmStripUp { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, -640px, 0); } }
+@keyframes mmStripDown { from { transform: translate3d(0, -640px, 0); } to { transform: translate3d(0, 0, 0); } }
+
+.mm-speedlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.08) 0deg 2deg, transparent 2deg 11deg);
+  mask-image: radial-gradient(circle, transparent 28%, #000 78%);
+  -webkit-mask-image: radial-gradient(circle, transparent 28%, #000 78%);
+}
+
+.mm-burst-center {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 560px;
+  padding: 20px;
+}
+@media (min-width: 640px) {
+  .mm-burst-center { flex-direction: row; gap: 18px; }
+}
+
+/* Center Sticker Emblem with thick white comic outline */
+.mm-emblem-sticker {
+  padding: 10px;
+  border-radius: 30px;
+  background: #ffffff;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.9), 0 0 0 4px #090b10;
+  transform: scale(0.35) rotate(-8deg);
+  opacity: 0;
+}
+.mm-intro.is-stage-2 .mm-emblem-sticker {
+  animation: mmStickerSlam 520ms cubic-bezier(0.22, 1, 0.36, 1) 60ms forwards;
+}
+.mm-emblem-inner {
+  width: 152px;
+  height: 152px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #1d4ed8, #0f172a);
+  border: 4px solid #090b10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #ffffff;
+}
+.mm-kanji {
+  font-family: var(--font-jp);
+  font-size: 4.1rem;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 6px 20px rgba(59, 130, 246, 0.65);
+}
+.mm-emblem-title {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  letter-spacing: 0.02em;
+}
+
+/* Jagged Manga Shout Bubbles */
+.mm-shout {
+  position: relative;
+  width: 168px;
+  height: 98px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 0 0 #fff) drop-shadow(0 10px 24px rgba(0, 0, 0, 0.75));
+  opacity: 0;
+}
+.mm-shout-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.mm-shout-text {
+  position: relative;
+  z-index: 2;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 900;
+  color: #090b10;
+  transition: filter 90ms ease, transform 90ms ease;
+}
+.mm-shout-text.is-blur {
+  filter: blur(2.5px);
+  transform: scale(1.12);
+}
+.mm-intro.is-stage-2 .mm-shout-left {
+  animation: mmShoutInL 420ms cubic-bezier(0.22, 1, 0.36, 1) 160ms forwards;
+}
+.mm-intro.is-stage-2 .mm-shout-right {
+  animation: mmShoutInR 420ms cubic-bezier(0.22, 1, 0.36, 1) 240ms forwards;
+}
+
+.mm-skip-btn {
+  position: absolute;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  left: 18px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(11, 13, 20, 0.82);
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+@keyframes mmPopIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes mmStickerSlam {
+  0% { opacity: 0; transform: scale(0.35) rotate(-10deg); }
+  65% { opacity: 1; transform: scale(1.07) rotate(2deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+@keyframes mmShoutInL {
+  from { opacity: 0; transform: translateX(-36px) scale(0.6) rotate(-8deg); }
+  to { opacity: 1; transform: translateX(0) scale(1) rotate(-4deg); }
+}
+@keyframes mmShoutInR {
+  from { opacity: 0; transform: translateX(36px) scale(0.6) rotate(8deg); }
+  to { opacity: 1; transform: translateX(0) scale(1) rotate(4deg); }
+}
