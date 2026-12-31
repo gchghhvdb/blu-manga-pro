@@ -60,13 +60,44 @@ function decodeHeroCover(src, timeoutMs = 360) {
 
 const _heroColorCache = {};
 
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let h = 0, s = 0, l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
+      case g: h = ((b - r) / d + 2) / 6; break;
+      case b: h = ((r - g) / d + 4) / 6; break;
+    }
+  }
+  return [h * 360, s * 100, l * 100];
+}
+
+function hslToCss(h, s, l, a = 1) {
+  const hue = ((h % 360) + 360) % 360;
+  return a < 1 ? `hsla(${hue.toFixed(0)}, ${s.toFixed(0)}%, ${l.toFixed(0)}%, ${a})` : `hsl(${hue.toFixed(0)}, ${s.toFixed(0)}%, ${l.toFixed(0)}%)`;
+}
+
+function triggerHeroBtnShimmer() {
+  const btn = document.getElementById("hero-btn-read");
+  if (!btn) return;
+  btn.classList.remove("is-shimmer");
+  void btn.offsetWidth;
+  btn.classList.add("is-shimmer");
+}
+
 function applyHeroAccentFromCover(coverSrc) {
   const stage = document.getElementById("hero-stage");
   if (!stage || !coverSrc) return;
 
-  const paint = (c) => {
-    stage.style.setProperty("--hero-accent", `rgb(${c.r}, ${c.g}, ${c.b})`);
-    stage.style.setProperty("--hero-accent-glow", `rgba(${c.r}, ${c.g}, ${c.b}, 0.58)`);
+  const paint = (p) => {
+    stage.style.setProperty("--hero-c1", p.c1);
+    stage.style.setProperty("--hero-c2", p.c2);
+    stage.style.setProperty("--hero-glow", p.glow);
+    triggerHeroBtnShimmer();
   };
 
   if (_heroColorCache[coverSrc]) {
@@ -79,28 +110,26 @@ function applyHeroAccentFromCover(coverSrc) {
   img.onload = () => {
     try {
       const c = document.createElement("canvas");
-      c.width = 24; c.height = 24;
+      c.width = 28; c.height = 28;
       const ctx = c.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0, 24, 24);
-      const data = ctx.getImageData(0, 0, 24, 24).data;
-      let bestR = 59, bestG = 130, bestB = 246, bestScore = -1;
+      ctx.drawImage(img, 0, 0, 28, 28);
+      const data = ctx.getImageData(0, 0, 28, 28).data;
+      let bestH = 217, bestS = 88, bestScore = -1;
       for (let i = 0; i < data.length; i += 4) {
-        const r = data[i], g = data[i + 1], b = data[i + 2];
-        const max = Math.max(r, g, b), min = Math.min(r, g, b);
-        const sat = max === 0 ? 0 : (max - min) / max;
-        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-        if (lum < 0.18 || lum > 0.84) continue;
-        const score = sat * 1.55 + (1 - Math.abs(lum - 0.5));
-        if (score > bestScore) { bestScore = score; bestR = r; bestG = g; bestB = b; }
+        const [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
+        if (l < 16 || l > 82 || s < 22) continue;
+        const score = s * 1.8 + (100 - Math.abs(l - 50));
+        if (score > bestScore) { bestScore = score; bestH = h; bestS = s; }
       }
-      // Keep vibrant & legible with white button text
-      const res = {
-        r: Math.min(228, Math.max(36, Math.round(bestR * 0.88 + 18))),
-        g: Math.min(210, Math.max(36, Math.round(bestG * 0.88 + 18))),
-        b: Math.min(238, Math.max(42, Math.round(bestB * 0.88 + 18)))
+      // Build rich, vivid dual-tone gradient: bright vivid highlight -> deeper hue-shifted companion
+      const sat = Math.min(94, Math.max(76, bestS));
+      const palette = {
+        c1: hslToCss(bestH, sat, 54),
+        c2: hslToCss(bestH + 22, Math.min(96, sat + 4), 40),
+        glow: hslToCss(bestH + 8, sat, 52, 0.62)
       };
-      _heroColorCache[coverSrc] = res;
-      paint(res);
+      _heroColorCache[coverSrc] = palette;
+      paint(palette);
     } catch (e) {}
   };
   img.src = coverSrc;
