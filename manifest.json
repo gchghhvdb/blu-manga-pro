@@ -1,17 +1,20 @@
 {
-  "name": "بلو مانگا پرو",
+  "name": "بلو مانگا | Blu Manga",
   "short_name": "بلو مانگا",
+  "description": "مرجع مستقل و بدون تبلیغات مطالعه آنلاین مانگا و مانهوا",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#01040d",
-  "theme_color": "#07112b",
+  "background_color": "#030714",
+  "theme_color": "#030714",
+  "orientation": "portrait-primary",
   "dir": "rtl",
   "lang": "fa",
   "icons": [
     {
       "src": "assets/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ]
 }

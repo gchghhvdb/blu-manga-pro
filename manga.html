@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Noto+Serif+JP:wght@900&family=Vazirmatn:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-  <link rel="stylesheet" href="css/style.css?v=14" />
+  <link rel="stylesheet" href="css/style.css?v=23" />
 </head>
 <body>
   <div class="scroll-rail" aria-hidden="true"><div id="scroll-bar"></div></div>
@@ -68,6 +68,9 @@
                 <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
                 <span id="d-bm-label">افزودن به لیست من</span>
               </button>
+              <button type="button" onclick="shareCurrentWork()" class="icon-square" aria-label="اشتراک‌گذاری لینک اثر" title="اشتراک‌گذاری">
+                <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
+              </button>
             </div>
           </div>
 
@@ -98,15 +101,12 @@
             <h2 style="font-size:1.05rem;font-weight:800;margin-bottom:10px;">خلاصه داستان</h2>
             <p id="d-synopsis" style="font-size:.94rem;color:#cbd5e1;line-height:1.85;"></p>
           </div>
-          <div style="padding:18px 20px;border-radius:var(--radius-lg);background:linear-gradient(135deg,#11162a,var(--bg-surface));border:1px solid var(--border-brand);">
-            <div style="font-size:.76rem;font-weight:700;color:#60a5fa;margin-bottom:6px;">دیالوگ ماندگار</div>
-            <p id="d-quote" style="font-size:.96rem;font-weight:700;color:var(--text-primary);"></p>
-          </div>
+
           <div style="padding:20px;border-radius:var(--radius-lg);background:var(--bg-surface);border:1px solid var(--border-subtle);display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;font-size:.84rem;">
             <div><span style="color:var(--text-secondary);display:block;">نام ژاپنی</span><strong id="d-jp" style="font-family:var(--font-jp);"></strong></div>
             <div><span style="color:var(--text-secondary);display:block;">ناشر / مجله</span><strong id="d-mag"></strong></div>
             <div><span style="color:var(--text-secondary);display:block;">سبک اصلی</span><strong id="d-main-genre" style="color:#60a5fa;"></strong></div>
-            <div><span style="color:var(--text-secondary);display:block;">تعداد چپتر کل</span><strong id="d-ch-count"></strong></div>
+            <div><span style="color:var(--text-secondary);display:block;">چپترهای آماده مطالعه</span><strong id="d-ch-count"></strong></div>
           </div>
         </div>
 
@@ -166,8 +166,8 @@
 
   <script src="js/covers.js"></script>
   <script src="js/data.js?v=13"></script>
-  <script src="js/common.js?v=14"></script>
+  <script src="js/common.js?v=23"></script>
   <script src="js/panels.js?v=7"></script>
-  <script src="js/manga.js?v=14"></script>
+  <script src="js/manga.js?v=23"></script>
 </body>
 </html>
