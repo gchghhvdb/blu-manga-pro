@@ -300,6 +300,29 @@
       </div>
     </section>
 
+    <!-- v53: Live GitHub Repository Storage Meter -->
+    <section id="adm-storage-card" style="padding:14px 16px;border-radius:18px;background:linear-gradient(135deg,rgba(18,28,54,.9),rgba(9,14,30,.95));border:1px solid rgba(96,165,250,.22);display:flex;flex-direction:column;gap:9px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <i class="fa-brands fa-github" style="font-size:1.05rem;color:#60a5fa;" aria-hidden="true"></i>
+          <strong style="font-size:.86rem;color:#f8fafc;">حجم مصرفی ریپازیتوری گیت‌هاب</strong>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span id="adm-storage-text" style="font-size:.8rem;font-weight:800;color:#93c5fd;direction:ltr;">در حال بررسی...</span>
+          <button type="button" onclick="refreshRepoStorage()" title="بروزرسانی حجم" style="padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid rgba(148,163,184,.2);color:#cbd5e1;font-size:.74rem;cursor:pointer;">
+            <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+      <div style="height:8px;border-radius:999px;background:rgba(148,163,184,.16);overflow:hidden;">
+        <div id="adm-storage-fill" style="height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#2563eb,#38bdf8);transition:width 450ms ease;"></div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;font-size:.72rem;color:#94a3b8;">
+        <span id="adm-storage-status">سقف پیشنهادی GitHub Pages: ۱,۰۰۰ مگابایت (۱ گیگ)</span>
+        <span id="adm-storage-pct" style="font-weight:800;color:#e2e8f0;direction:ltr;">0%</span>
+      </div>
+    </section>
+
     <!-- v51: Visual Poster Grid Home View -->
     <section id="adm-grid-view" style="display:flex;flex-direction:column;gap:14px;">
       <div class="adm-grid-toolbar">
@@ -714,6 +737,6 @@
   <script src="js/data.js?v=13"></script>
   <script src="js/common.js?v=48"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
-  <script src="js/admin.js?v=52"></script>
+  <script src="js/admin.js?v=53"></script>
 </body>
 </html>
