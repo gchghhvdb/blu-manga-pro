@@ -25,6 +25,148 @@
   <link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Noto+Serif+JP:wght@900&family=Vazirmatn:wght@400;500;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css" media="print" onload="this.media='all'" />
   <link rel="stylesheet" href="css/style.css?v=26" />
+  <style>
+    @keyframes bluSourceSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .source-card {
+      position: relative;
+      overflow: hidden;
+      padding: 30px 22px;
+      border-radius: 24px;
+      background: linear-gradient(155deg, rgba(16, 24, 48, 0.84), rgba(6, 10, 24, 0.94));
+      border: 1px solid var(--work-accent-border, rgba(147, 197, 253, 0.28));
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 14px;
+    }
+    .source-card::before {
+      content: "";
+      position: absolute;
+      inset: -40% auto auto 50%;
+      width: 280px;
+      height: 280px;
+      transform: translateX(-50%);
+      background: radial-gradient(circle, var(--work-accent-glow, rgba(59, 130, 246, 0.26)) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .source-avatar-wrap {
+      position: relative;
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1;
+    }
+    .source-avatar-glow {
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      background: conic-gradient(
+        from 0deg,
+        transparent 0deg,
+        var(--work-accent, #3b82f6) 75deg,
+        #38bdf8 145deg,
+        #ffffff 175deg,
+        var(--work-accent, #3b82f6) 225deg,
+        transparent 305deg
+      );
+      filter: blur(12px);
+      opacity: 0.78;
+      animation: bluSourceSpin 3.4s linear infinite;
+      pointer-events: none;
+    }
+    .source-avatar-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(
+        from 0deg,
+        rgba(255, 255, 255, 0.08) 0deg,
+        var(--work-accent, #3b82f6) 80deg,
+        #7dd3fc 145deg,
+        #ffffff 175deg,
+        var(--work-accent, #3b82f6) 225deg,
+        rgba(255, 255, 255, 0.08) 310deg
+      );
+      animation: bluSourceSpin 3.4s linear infinite;
+      pointer-events: none;
+    }
+    .source-avatar-inner {
+      position: relative;
+      width: 102px;
+      height: 102px;
+      border-radius: 50%;
+      overflow: hidden;
+      background: #070d1f;
+      border: 2px solid rgba(5, 8, 20, 0.92);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+    }
+    .source-avatar-inner img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .source-badge {
+      position: relative;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--work-accent-soft, #93c5fd);
+      background: color-mix(in srgb, var(--work-accent, #2563eb) 18%, rgba(15, 23, 42, 0.62));
+      border: 1px solid var(--work-accent-border, rgba(147, 197, 253, 0.34));
+    }
+    .source-name {
+      position: relative;
+      z-index: 1;
+      font-size: 1.24rem;
+      font-weight: 900;
+      color: #f8fafc;
+      letter-spacing: -0.01em;
+    }
+    .source-desc {
+      position: relative;
+      z-index: 1;
+      font-size: 0.84rem;
+      color: #94a3b8;
+      line-height: 1.75;
+      max-width: 340px;
+    }
+    .source-link-btn {
+      position: relative;
+      z-index: 1;
+      margin-top: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 22px;
+      border-radius: 14px;
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      background: linear-gradient(135deg, var(--work-accent, #2563eb), var(--work-accent-deep, #1d4ed8));
+      border: 1px solid var(--work-accent-soft, rgba(147, 197, 253, 0.5));
+      box-shadow: 0 10px 26px var(--work-accent-glow, rgba(37, 99, 235, 0.42)), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    }
+  </style>
 </head>
 <body>
   <div class="scroll-rail" aria-hidden="true"><div id="scroll-bar"></div></div>
@@ -192,6 +334,6 @@
   <script src="js/data.js?v=13"></script>
   <script src="js/common.js?v=56"></script>
   <script src="js/panels.js?v=7"></script>
-  <script src="js/manga.js?v=65"></script>
+  <script src="js/manga.js?v=66"></script>
 </body>
 </html>
