@@ -113,6 +113,12 @@ function applyAdaptiveAccentColor(imgEl) {
       hero.style.setProperty("--work-accent-glow", `hsla(${h1.toFixed(0)}, ${sat.toFixed(0)}%, 48%, 0.52)`);
       hero.style.setProperty("--work-accent-border", `hsla(${h1.toFixed(0)}, ${sat.toFixed(0)}%, 54%, 0.42)`);
       hero.classList.add("has-adaptive-accent");
+      const ro = document.getElementById("reader-overlay");
+      if (ro) {
+        ["--work-accent","--work-accent-deep","--work-accent-soft","--work-accent-glow","--work-accent-border"].forEach(k => {
+          ro.style.setProperty(k, hero.style.getPropertyValue(k));
+        });
+      }
     } catch (e) {}
   };
   if (imgEl.complete && imgEl.naturalWidth > 0) extract();
@@ -215,7 +221,7 @@ function openSamplePreview() {
 }
 
 function switchTab(name) {
-  ["info", "chapters", "comments"].forEach(t => {
+  ["info", "chapters", "comments", "source"].forEach(t => {
     document.getElementById("tab-" + t)?.classList.toggle("is-active", t === name);
     const panel = document.getElementById("panel-" + t);
     if (panel) panel.hidden = t !== name;
@@ -451,27 +457,27 @@ function renderSimilar() {
 }
 
 /* ---------- Pro 3-Mode Fullscreen Manga Reader ---------- */
-const crBtn = "padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:700;white-space:nowrap;min-height:38px;";
+const crBtn = "padding:7px 12px;border-radius:12px;background:color-mix(in srgb,var(--work-accent,#2563eb) 22%,rgba(15,23,42,.58));border:1px solid var(--work-accent-border,rgba(147,197,253,.38));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 6px 16px rgba(0,0,0,.28);color:#f8fafc;font-size:12px;font-weight:800;display:inline-flex;align-items:center;gap:6px;cursor:pointer;";
 
 function ensureProReader() {
   let o = document.getElementById("reader-overlay");
   if (o) return o;
   o = document.createElement("div");
   o.id = "reader-overlay";
-  o.style.cssText = "display:none;position:fixed;inset:0;z-index:200;background:#050508;flex-direction:column;height:100dvh";
+  o.style.cssText = "display:none;position:fixed;inset:0;z-index:200;background:#000000;flex-direction:column;height:100dvh";
   o.innerHTML = `
-    <div class="pr-topbar" style="position:absolute;top:0;inset-inline:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:rgba(12,14,22,.94);border-bottom:1px solid rgba(255,255,255,.1);">
+    <div class="pr-topbar" style="position:absolute;top:0;inset-inline:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:rgba(8,12,24,.74);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--work-accent-border,rgba(147,197,253,.22));">
       <button type="button" onclick="closeProReader()" style="${crBtn}"><i class="fa-solid fa-xmark"></i> بستن</button>
       <div style="min-width:0;text-align:center;flex:1;">
         <div id="reader-title" style="color:#fff;font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
-        <div id="reader-counter" style="color:#60a5fa;font-size:11px;direction:ltr;"></div>
+        <div id="reader-counter" style="color:var(--work-accent-soft,#93c5fd);font-size:11px;direction:ltr;"></div>
       </div>
       <div style="display:flex;gap:6px;">
         <button type="button" id="reader-mode-btn" onclick="prCycleMode()" style="${crBtn}"></button>
         <button type="button" onclick="prToggleFullscreen()" aria-label="تمام‌صفحه" style="${crBtn}"><i class="fa-solid fa-expand"></i></button>
       </div>
     </div>
-    <div style="position:absolute;top:0;inset-inline:0;height:3px;z-index:25;background:rgba(255,255,255,.08);direction:rtl;"><div id="reader-bar" style="height:100%;width:0;background:#3b82f6;transition:width 140ms linear;"></div></div>
+    <div style="position:absolute;top:0;inset-inline:0;height:3px;z-index:25;background:rgba(255,255,255,.08);direction:rtl;"><div id="reader-bar" style="height:100%;width:0;background:var(--work-accent,#3b82f6);box-shadow:0 0 10px var(--work-accent-glow,rgba(59,130,246,.5));transition:width 140ms linear;"></div></div>
 
     <div id="reader-body" style="flex:1;position:relative;overflow:hidden;filter:brightness(${prBrightness}%)">
       <div id="reader-page" style="position:absolute;inset:0;touch-action:pan-y;">
@@ -506,28 +512,33 @@ function ensureProReader() {
       <div id="pr-float-pill" class="pr-float-pill">1 / 1</div>
     </div>
 
-    <div class="pr-bottombar" style="position:absolute;bottom:0;inset-inline:0;z-index:20;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(12,14,22,.94);border-top:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;gap:8px;">
+    <div class="pr-bottombar" style="position:absolute;bottom:0;inset-inline:0;z-index:20;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(8,12,24,.76);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--work-accent-border,rgba(147,197,253,.22));display:flex;flex-direction:column;gap:8px;">
       <div style="display:flex;align-items:center;gap:10px;">
         <span style="font-size:11px;color:#94a3b8;">صفحه:</span>
-        <input id="pr-scrubber" type="range" min="1" max="1" value="1" oninput="prScrubTo(Number(this.value))" style="flex:1;accent-color:#3b82f6;direction:ltr;" />
-        <span id="pr-scrub-lbl" style="font-size:11px;color:#93c5fd;font-weight:800;min-width:46px;text-align:left;direction:ltr;">1 / 1</span>
+        <input id="pr-scrubber" type="range" min="1" max="1" value="1" oninput="prScrubTo(Number(this.value))" style="flex:1;accent-color:var(--work-accent,#3b82f6);direction:ltr;" />
+        <span id="pr-scrub-lbl" style="font-size:11px;color:var(--work-accent-soft,#93c5fd);font-weight:800;min-width:46px;text-align:left;direction:ltr;">1 / 1</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
         <div style="display:flex;align-items:center;gap:6px;">
           <i class="fa-solid fa-sun" style="color:#fcd34d;font-size:12px;"></i>
-          <input type="range" min="40" max="100" value="${prBrightness}" oninput="prSetBrightness(this.value)" style="width:84px;accent-color:#3b82f6;direction:ltr;" />
+          <input type="range" min="40" max="100" value="${prBrightness}" oninput="prSetBrightness(this.value)" style="width:84px;accent-color:var(--work-accent,#3b82f6);direction:ltr;" />
           <span id="pr-bright-val" style="font-size:11px;color:#cbd5e1;min-width:34px;">${prBrightness}%</span>
         </div>
         <div style="display:flex;gap:6px;">
           <button type="button" id="pr-warm-btn" onclick="prToggleWarmEye()" style="${crBtn}"><i class="fa-solid fa-eye"></i> فیلتر شب</button>
-          <button type="button" id="pr-width-btn" onclick="prCycleWidth()" style="${crBtn}"><i class="fa-solid fa-arrows-left-right"></i> عرض ۱۰۰٪</button>
-          <button type="button" id="pr-bg-btn" onclick="prCycleBgTheme()" style="${crBtn}"><i class="fa-solid fa-circle-half-stroke"></i> مشکی OLED</button>
           <button type="button" id="pr-auto-btn" onclick="prCycleAutoScroll()" style="${crBtn}"><i class="fa-solid fa-play"></i> اسکرول خودکار</button>
           <button type="button" onclick="readerStep(-1)" style="${crBtn}">قبلی</button>
-          <button type="button" onclick="readerStep(1)" style="${crBtn};background:#3b82f6;">بعدی</button>
+          <button type="button" onclick="readerStep(1)" style="${crBtn};background:linear-gradient(135deg,var(--work-accent,#2563eb),var(--work-accent-deep,#1d4ed8));border-color:var(--work-accent-soft,rgba(147,197,253,.55));box-shadow:0 6px 20px var(--work-accent-glow,rgba(37,99,235,.42)),inset 0 1px 0 rgba(255,255,255,.28);">بعدی</button>
         </div>
       </div>
     </div>`;
+  const hero = document.getElementById("detail-hero");
+  if (hero) {
+    ["--work-accent","--work-accent-deep","--work-accent-soft","--work-accent-glow","--work-accent-border"].forEach(k => {
+      const val = hero.style.getPropertyValue(k);
+      if (val) o.style.setProperty(k, val);
+    });
+  }
   document.body.appendChild(o);
 
   const pg = o.querySelector("#reader-page");
