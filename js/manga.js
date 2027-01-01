@@ -540,6 +540,32 @@ function ensureProReader() {
         backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
         text-align: center;
       }
+      #reader-page {
+        perspective: 1600px;
+        overflow: hidden;
+      }
+      #reader-spread {
+        direction: rtl !important;
+        flex-direction: row !important;
+      }
+      @keyframes prBookNext {
+        0%   { transform: rotateY(-58deg) scale(.96); opacity: .55; filter: brightness(.72); }
+        60%  { transform: rotateY(4deg) scale(1.005); opacity: 1; filter: brightness(1.03); }
+        100% { transform: rotateY(0deg) scale(1); opacity: 1; filter: brightness(1); }
+      }
+      @keyframes prBookPrev {
+        0%   { transform: rotateY(58deg) scale(.96); opacity: .55; filter: brightness(.72); }
+        60%  { transform: rotateY(-4deg) scale(1.005); opacity: 1; filter: brightness(1.03); }
+        100% { transform: rotateY(0deg) scale(1); opacity: 1; filter: brightness(1); }
+      }
+      .pr-flip-next {
+        transform-origin: right center;
+        animation: prBookNext 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      .pr-flip-prev {
+        transform-origin: left center;
+        animation: prBookPrev 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
     `;
     document.head.appendChild(st);
   }
@@ -634,23 +660,60 @@ function ensureProReader() {
   document.body.appendChild(o);
 
   const pg = o.querySelector("#reader-page");
-  let sx = 0, sy = 0;
-  pg.addEventListener("touchstart", e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  let sx = 0, sy = 0, dragging = false;
+  const activeBookTarget = () => (crMode === "spread" ? o.querySelector("#reader-spread") : o.querySelector("#reader-img"));
+  window.prTriggerBookFlip = function (dir) {
+    const el = activeBookTarget();
+    if (!el) return;
+    el.style.transition = "";
+    el.style.transform = "";
+    el.classList.remove("pr-flip-next", "pr-flip-prev");
+    void el.offsetWidth;
+    el.classList.add(dir > 0 ? "pr-flip-next" : "pr-flip-prev");
+  };
+
+  pg.addEventListener("touchstart", e => {
+    sx = e.touches[0].clientX;
+    sy = e.touches[0].clientY;
+    dragging = true;
+  }, { passive: true });
+
+  pg.addEventListener("touchmove", e => {
+    if (!dragging || !e.touches[0]) return;
+    const dx = e.touches[0].clientX - sx;
+    const dy = e.touches[0].clientY - sy;
+    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      const el = activeBookTarget();
+      if (el) {
+        const deg = Math.max(-28, Math.min(28, dx * 0.14));
+        el.style.transformOrigin = dx > 0 ? "right center" : "left center";
+        el.style.transition = "none";
+        el.style.transform = `rotateY(${deg}deg)`;
+      }
+    }
+  }, { passive: true });
+
   pg.addEventListener("touchend", e => {
+    dragging = false;
+    const el = activeBookTarget();
     const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    if (el) { el.style.transition = "transform 180ms ease"; el.style.transform = ""; }
+    if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.35) {
       const step = crMode === "spread" ? 2 : 1;
-      crShowPage(crIdx + (dx > 0 ? step : -step));
+      const dir = dx > 0 ? 1 : -1;
+      crShowPage(crIdx + dir * step);
+      window.prTriggerBookFlip(dir);
       pg._swiped = true;
     }
   }, { passive: true });
+
   pg.addEventListener("click", e => {
     if (pg._swiped) { pg._swiped = false; return; }
     if (e.target.closest("button, input")) return;
     const r = pg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
     const step = crMode === "spread" ? 2 : 1;
-    if (x < 0.32) crShowPage(crIdx + step);
-    else if (x > 0.68) crShowPage(crIdx - step);
+    if (x < 0.32) { crShowPage(crIdx + step); window.prTriggerBookFlip(1); }
+    else if (x > 0.68) { crShowPage(crIdx - step); window.prTriggerBookFlip(-1); }
     else prToggleHud();
   });
   o.querySelector("#reader-scroll").addEventListener("click", e => {
@@ -778,10 +841,13 @@ function crShowPage(i) {
     end.style.display = "none";
     img.style.display = "none";
     spread.style.display = "flex";
-    document.getElementById("reader-img-right").src = crPages[i] || "";
-    const left = document.getElementById("reader-img-left");
-    if (crPages[i + 1]) { left.style.display = "block"; left.src = crPages[i + 1]; }
-    else { left.style.display = "none"; }
+    // RTL manga spread: 1st child renders on the RIGHT (page i), 2nd child renders on the LEFT (page i+1)
+    const firstRight = document.getElementById("reader-img-left");
+    const secondLeft = document.getElementById("reader-img-right");
+    firstRight.style.display = "block";
+    firstRight.src = crPages[i] || "";
+    if (crPages[i + 1]) { secondLeft.style.display = "block"; secondLeft.src = crPages[i + 1]; }
+    else { secondLeft.style.display = "none"; secondLeft.removeAttribute("src"); }
   } else {
     end.style.display = "none";
     spread.style.display = "none";
@@ -829,7 +895,14 @@ function crApplyMode() {
     scroll: '<i class="fa-solid fa-arrows-up-down"></i> عمودی',
     spread: '<i class="fa-solid fa-columns"></i> دوصفحه'
   };
-  document.getElementById("reader-mode-btn").innerHTML = labels[crMode] || labels.page;
+  const isMh = currentManga && (workType(currentManga) === "manhwa" || workType(currentManga) === "manhua");
+  const modeBtn = document.getElementById("reader-mode-btn");
+  if (modeBtn) {
+    modeBtn.style.display = isMh ? "none" : "inline-flex";
+    modeBtn.innerHTML = labels[crMode] || labels.page;
+  }
+  const autoBtn = document.getElementById("pr-auto-btn");
+  if (autoBtn) autoBtn.style.display = isMh ? "inline-flex" : "none";
   if (!isScroll) { prStopAuto(); crShowPage(Math.min(crIdx, crPages.length)); return; }
   const box = document.getElementById("reader-pages"), sc = document.getElementById("reader-scroll");
   if (!crBuilt) {
@@ -862,8 +935,9 @@ function crApplyMode() {
 }
 
 function prCycleMode() {
-  const order = ["page", "scroll", "spread"];
-  crMode = order[(order.indexOf(crMode) + 1) % order.length];
+  const isMh = currentManga && (workType(currentManga) === "manhwa" || workType(currentManga) === "manhua");
+  if (isMh) { crMode = "scroll"; crApplyMode(); return; }
+  crMode = crMode === "spread" ? "page" : "spread";
   try { localStorage.setItem("crMode", crMode); } catch (e) {}
   prApplyBgTheme();
   crApplyMode();
@@ -879,7 +953,8 @@ function openProReaderWithPages(manga, label, pages, startPage) {
   if (workType(manga) === "manhwa" || workType(manga) === "manhua") {
     crMode = "scroll";
   } else {
-    crMode = localStorage.getItem("crMode") || "page";
+    const saved = localStorage.getItem("crMode") || "page";
+    crMode = saved === "spread" ? "spread" : "page";
   }
   const o = ensureProReader();
   o.classList.remove("pro-reader-hud-hidden");
