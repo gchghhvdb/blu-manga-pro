@@ -117,7 +117,7 @@ async function pfHandleEmailConfirmHash() {
     expires_at: Math.floor(Date.now() / 1000) + expires_in,
     user
   });
-  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  try { history.replaceState(null, "", location.pathname.replace(/\/profile\.html$/i, "/profile") + location.search); } catch (e) {}
   return true;
 }
 
@@ -168,7 +168,20 @@ async function pfFetchOrSyncCloudProfile() {
   if (!pfSession || !pfSession.user) return;
   const ok = await pfRefreshIfNeeded();
   if (!ok) return;
-  const uid = pfSession.user.id;
+  const uid = String(pfSession.user.id);
+  const prevUid = localStorage.getItem("bluManga_synced_uid_v1") || "";
+  const switchedAccount = !prevUid || prevUid !== uid;
+  if (switchedAccount) {
+    try {
+      localStorage.removeItem(HIST_KEY);
+      localStorage.removeItem(READ_KEY);
+      localStorage.removeItem(BM_KEY);
+      if (typeof SHELF_KEY !== "undefined") localStorage.removeItem(SHELF_KEY);
+      if (typeof BLU_LOCAL_TS_KEY !== "undefined") localStorage.removeItem(BLU_LOCAL_TS_KEY);
+    } catch (e) {}
+    bookmarkedIds = [];
+  }
+
   const authHeaders = {
     apikey: PF_SB_KEY,
     Authorization: `Bearer ${pfSession.access_token}`,
@@ -182,45 +195,46 @@ async function pfFetchOrSyncCloudProfile() {
     );
     if (!res.ok) return;
     const rows = await res.json();
+    localStorage.setItem("bluManga_synced_uid_v1", uid);
+
     const localBm = Array.isArray(bookmarkedIds) ? bookmarkedIds : [];
     const localHist = getReadingHistory();
     const localRead = getReadChaptersMap();
     const localShelf = typeof getShelfStatusMap === "function" ? getShelfStatusMap() : {};
+    const localTs = switchedAccount ? 0 : (Number(localStorage.getItem(typeof BLU_LOCAL_TS_KEY !== "undefined" ? BLU_LOCAL_TS_KEY : "bluManga_local_updated_v1") || 0));
 
     if (Array.isArray(rows) && rows[0]) {
       pfProfile = rows[0];
-      const mergedBm = Array.from(new Set([...(pfProfile.bookmarks || []), ...localBm]));
-      const mergedRead = { ...(pfProfile.read_chapters || {}) };
-      Object.keys(localRead).forEach(k => {
-        mergedRead[k] = Array.from(new Set([...(mergedRead[k] || []), ...(localRead[k] || [])]));
-      });
-      const histMap = new Map();
-      [...(pfProfile.reading_history || []), ...localHist].forEach(it => {
-        if (!it || !it.mangaId) return;
-        const prev = histMap.get(it.mangaId);
-        if (!prev || (it.updatedAt || 0) >= (prev.updatedAt || 0)) histMap.set(it.mangaId, it);
-      });
-      const mergedHist = Array.from(histMap.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12);
+      const cloudTs = Date.parse(pfProfile.updated_at || "") || 0;
 
-      bookmarkedIds = mergedBm;
-      try {
-        localStorage.setItem(BM_KEY, JSON.stringify(mergedBm));
-        localStorage.setItem(HIST_KEY, JSON.stringify(mergedHist));
-        const mergedShelf = { ...(pfProfile.shelf_status || {}), ...localShelf };
-        localStorage.setItem(READ_KEY, JSON.stringify(mergedRead));
-        if (typeof SHELF_KEY !== "undefined") localStorage.setItem(SHELF_KEY, JSON.stringify(mergedShelf));
-        if (pfProfile.display_name) localStorage.setItem("blu_comment_name", pfProfile.display_name);
-        localStorage.setItem("bluManga_avatar_v1", pfProfile.avatar_url || "");
-      } catch (e) {}
+      if (!switchedAccount && localTs > cloudTs + 500) {
+        // Local changes (including deletions) are newer than cloud: push local to cloud
+        await pfUpsertCloudProfile({
+          display_name: pfProfile.display_name || pfDefaultName(),
+          avatar_url: pfProfile.avatar_url || "",
+          bookmarks: localBm,
+          reading_history: localHist,
+          read_chapters: localRead,
+          shelf_status: localShelf
+        });
+      } else {
+        // Cloud is authoritative (never resurrect deleted items)
+        const cBm = Array.isArray(pfProfile.bookmarks) ? pfProfile.bookmarks.slice() : [];
+        const cHist = Array.isArray(pfProfile.reading_history) ? pfProfile.reading_history.slice(0, 12) : [];
+        const cRead = (pfProfile.read_chapters && typeof pfProfile.read_chapters === "object") ? pfProfile.read_chapters : {};
+        const cShelf = (pfProfile.shelf_status && typeof pfProfile.shelf_status === "object") ? pfProfile.shelf_status : {};
 
-      await pfUpsertCloudProfile({
-        display_name: pfProfile.display_name || pfDefaultName(),
-        avatar_url: pfProfile.avatar_url || "",
-        bookmarks: mergedBm,
-        reading_history: mergedHist,
-        read_chapters: mergedRead,
-        shelf_status: { ...(pfProfile.shelf_status || {}), ...localShelf }
-      });
+        bookmarkedIds = cBm;
+        try {
+          localStorage.setItem(BM_KEY, JSON.stringify(cBm));
+          localStorage.setItem(HIST_KEY, JSON.stringify(cHist));
+          localStorage.setItem(READ_KEY, JSON.stringify(cRead));
+          if (typeof SHELF_KEY !== "undefined") localStorage.setItem(SHELF_KEY, JSON.stringify(cShelf));
+          if (cloudTs) localStorage.setItem(typeof BLU_LOCAL_TS_KEY !== "undefined" ? BLU_LOCAL_TS_KEY : "bluManga_local_updated_v1", String(cloudTs));
+          if (pfProfile.display_name) localStorage.setItem("blu_comment_name", pfProfile.display_name);
+          localStorage.setItem("bluManga_avatar_v1", pfProfile.avatar_url || "");
+        } catch (e) {}
+      }
     } else {
       const initial = {
         display_name: pfDefaultName(),
@@ -491,6 +505,7 @@ async function pfLogout() {
   pfSaveSession(null);
   if (typeof clearLocalUserReadingData === "function") clearLocalUserReadingData();
   else { try { localStorage.removeItem("bluManga_avatar_v1"); } catch (e) {} }
+  try { sessionStorage.removeItem("blu_auth_next"); } catch (e) {}
   pfProfile = null;
   pfView = "reading";
   pfRender();
