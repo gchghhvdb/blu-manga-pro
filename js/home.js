@@ -190,8 +190,8 @@ function syncStaticHeroButtons(m) {
   const readBtn = document.getElementById("hero-btn-read");
   const infoBtn = document.getElementById("hero-btn-info");
   const bmBtn = document.getElementById("hero-btn-bm");
-  if (readBtn) readBtn.href = `manga.html?id=${m.id}&tab=chapters`;
-  if (infoBtn) infoBtn.href = `manga.html?id=${m.id}&tab=info`;
+  if (readBtn) readBtn.href = mangaUrl(m, { tab: "chapters" });
+  if (infoBtn) infoBtn.href = mangaUrl(m);
   if (bmBtn) {
     const isSaved = bookmarkedIds.includes(m.id);
     bmBtn.setAttribute("aria-label", isSaved ? "حذف از لیست من" : "افزودن به لیست من");
@@ -225,7 +225,7 @@ function buildHeroMarkup(m) {
     </div>
     <div class="hero-poster-col">
       <div class="hero-aura" aria-hidden="true"></div>
-      <div id="hero-poster-card" class="hero-poster" onclick="location.href='manga.html?id=${m.id}&tab=info'">
+      <div id="hero-poster-card" class="hero-poster" onclick="location.href='${mangaUrl(m)}'">
         <img src="${cv(m.cover)}" alt="${m.titleFa}" decoding="async" />
         <div class="foil" aria-hidden="true"></div>
         <div class="glare" aria-hidden="true"></div>
@@ -343,7 +343,7 @@ function renderContinueReading() {
     const m = mangaDatabase.find(x => x.id === item.mangaId);
     if (!m) return "";
     return `
-      <article class="continue-card" onclick="location.href='manga.html?id=${m.id}&tab=chapters&resume=${item.chapterNum}&page=${item.pageIdx || 0}'">
+      <article class="continue-card" onclick="location.href='${mangaUrl(m, { tab: 'chapters', resume: item.chapterNum, page: item.pageIdx || 0 })}'">
         <img src="${cv(m.cover)}" alt="${m.titleFa}" class="continue-thumb" loading="lazy" />
         <div style="min-width:0;flex:1;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
@@ -363,7 +363,7 @@ function renderRankedRail() {
   if (!rail) return;
   const top = [...mangaDatabase].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 8);
   rail.innerHTML = top.map((m, i) => `
-    <article class="rank-card" onclick="location.href='manga.html?id=${m.id}&tab=info'">
+    <article class="rank-card" onclick="location.href='${mangaUrl(m)}'">
       <div class="poster-frame">
         <img src="${cv(m.cover)}" alt="${m.titleFa}" loading="lazy" decoding="async" />
         <div class="poster-fade"></div>
@@ -469,7 +469,7 @@ async function renderLatestUpdates() {
   }
 
   box.innerHTML = shown.map(({ manga: m, latestCh, totalCh, ts }) => `
-    <article class="update-card" onclick="location.href='manga.html?id=${m.id}&tab=chapters'">
+    <article class="update-card" onclick="location.href='${mangaUrl(m, { tab: 'chapters' })}'">
       <img src="${cv(m.cover)}" alt="${m.titleFa}" class="update-cover" loading="lazy" />
       <div style="min-width:0;flex:1;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -495,7 +495,7 @@ function renderSchedule() {
   `).join("");
   const picks = mangaDatabase.filter((_, idx) => idx % 7 === activeDay || (idx + 3) % 7 === activeDay).slice(0, 4);
   grid.innerHTML = picks.map(m => `
-    <article class="update-card" style="padding:10px;" onclick="location.href='manga.html?id=${m.id}&tab=chapters'">
+    <article class="update-card" style="padding:10px;" onclick="location.href='${mangaUrl(m, { tab: 'chapters' })}'">
       <img src="${cv(m.cover)}" alt="${m.titleFa}" style="width:46px;height:66px;border-radius:8px;object-fit:cover;flex:none;" loading="lazy" />
       <div style="min-width:0;">
         <div style="font-size:.82rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.titleFa}</div>
@@ -601,7 +601,7 @@ function renderArchive() {
     grid.innerHTML = list.map(m => {
       const saved = bookmarkedIds.includes(m.id);
       return `
-        <article class="update-card" onclick="location.href='manga.html?id=${m.id}&tab=info'">
+        <article class="update-card" onclick="location.href='${mangaUrl(m)}'">
           <img src="${cv(m.cover)}" alt="${m.titleFa}" class="update-cover" loading="lazy" />
           <div style="min-width:0;flex:1;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -620,7 +620,7 @@ function renderArchive() {
   grid.innerHTML = list.map(m => {
     const latestCh = REAL_LATEST_CHAPTER[String(m.id)];
     return `
-      <article class="manga-card" onclick="location.href='manga.html?id=${m.id}&tab=info'">
+      <article class="manga-card" onclick="location.href='${mangaUrl(m)}'">
         <div class="poster-frame">
           <img src="${cv(m.cover)}" alt="${m.titleFa}" loading="lazy" decoding="async" />
           <div class="poster-fade"></div>

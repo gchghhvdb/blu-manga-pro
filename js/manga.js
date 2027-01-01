@@ -261,7 +261,7 @@ function renderChaptersList() {
         </div>
         <h3 style="font-size:1.08rem;font-weight:900;color:#f8fafc;">برای مطالعه وارد حسابت شو</h3>
         <p style="font-size:.84rem;color:#cbd5e1;line-height:1.75;max-width:260px;">برای مشاهده و خواندن چپترهای این اثر، ابتدا وارد حساب کاربری خود شوید یا ثبت‌نام کنید.</p>
-        <a href="profile.html?next=${nextPath}" style="margin-top:4px;padding:11px 28px;border-radius:14px;background:linear-gradient(135deg,rgba(37,99,235,0.92),rgba(59,130,246,0.88));border:1px solid rgba(147,197,253,0.45);color:#fff;font-size:.86rem;font-weight:900;box-shadow:0 10px 26px rgba(37,99,235,0.4);text-decoration:none;">ورود / ثبت‌نام</a>
+        <a href="profile?next=${nextPath}" style="margin-top:4px;padding:11px 28px;border-radius:14px;background:linear-gradient(135deg,rgba(37,99,235,0.92),rgba(59,130,246,0.88));border:1px solid rgba(147,197,253,0.45);color:#fff;font-size:.86rem;font-weight:900;box-shadow:0 10px 26px rgba(37,99,235,0.4);text-decoration:none;">ورود / ثبت‌نام</a>
       </div>`;
     return;
   }
@@ -492,7 +492,7 @@ function renderSimilar() {
     .slice(0, 8);
 
   rail.innerHTML = picks.map(({ m }) => `
-    <a href="manga.html?id=${m.id}&tab=info" class="rank-card">
+    <a href="${mangaUrl(m)}" class="rank-card">
       <div class="poster-frame">
         <img src="${cv(m.cover)}" alt="${m.titleFa}" loading="lazy" />
         <div class="poster-fade"></div>
@@ -1052,7 +1052,7 @@ function showLoginRequiredModal() {
         <h3 style="font-size:1.1rem;font-weight:900;color:#f8fafc;margin-bottom:8px;">ورود برای مطالعه چپتر</h3>
         <p style="font-size:.84rem;color:#94a3b8;line-height:1.7;margin-bottom:18px;">برای خواندن تمام مانگاها و مانهواهای بلو مانگا، ابتدا وارد حساب کاربری خود شوید یا ثبت‌نام کنید.</p>
         <div style="display:grid;gap:10px;">
-          <a href="profile.html?next=${nextPath}" class="btn-cta" style="width:100%;justify-content:center;">ورود / ثبت‌نام</a>
+          <a href="profile?next=${nextPath}" class="btn-cta" style="width:100%;justify-content:center;">ورود / ثبت‌نام</a>
           <button type="button" onclick="document.getElementById('blu-login-gate')?.remove()" class="btn-secondary" style="width:100%;justify-content:center;">بستن</button>
         </div>
       </div>`;
@@ -1151,10 +1151,35 @@ function applyDetailPanels(mangaId) {
 document.addEventListener("DOMContentLoaded", () => {
   initDatabase();
   const params = new URLSearchParams(location.search);
-  activeMangaId = Number(params.get("id") || 0);
-  currentManga = mangaDatabase.find(m => m.id === activeMangaId) || mangaDatabase[0];
+  const rawId = Number(params.get("id") || 0);
+  let found = rawId ? mangaDatabase.find(m => m.id === rawId) : null;
+  if (!found) {
+    const rawSearch = (location.search || "").replace(/^\?/, "");
+    const firstPart = rawSearch.split("&")[0] || "";
+    const slugKey = firstPart && !firstPart.includes("=")
+      ? decodeURIComponent(firstPart).toLowerCase()
+      : String(params.get("name") || params.get("slug") || "").toLowerCase();
+    if (slugKey) {
+      found = mangaDatabase.find(m => mangaSlug(m) === slugKey);
+    }
+  }
+  currentManga = found || mangaDatabase[0];
   if (!currentManga) return;
   activeMangaId = currentManga.id;
+
+  // Clean URL bar silently: manga.html?id=2 -> manga?one-piece
+  try {
+    const cleanUrl = mangaUrl(currentManga, {
+      tab: params.get("tab") || undefined,
+      resume: params.get("resume") != null ? params.get("resume") : undefined,
+      page: params.get("page") != null ? params.get("page") : undefined
+    });
+    const desiredPath = location.pathname.replace(/\/manga(?:\.html)?$/i, "/manga");
+    const desiredQuery = cleanUrl.includes("?") ? "?" + cleanUrl.split("?")[1] : "";
+    if (location.pathname !== desiredPath || location.search !== desiredQuery) {
+      history.replaceState(null, "", desiredPath + desiredQuery + location.hash);
+    }
+  } catch (e) {}
 
   document.title = `${currentManga.titleFa} | بلو مانگا`;
   document.getElementById("detail-backdrop").style.backgroundImage = `url('${thumbUrl(currentManga.cover)}')`;

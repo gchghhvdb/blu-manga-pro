@@ -1,3 +1,20 @@
+
+/* ---------- v69: Clean Slug URLs (manga?one-piece & profile) ---------- */
+function mangaSlug(m) {
+  const raw = String((m && (m.slug || m.titleEn || m.titleFa)) || "").toLowerCase();
+  const s = raw.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return s || ("work-" + (m && m.id != null ? m.id : "1"));
+}
+
+function mangaUrl(m, opts) {
+  const slug = mangaSlug(m);
+  const qs = [];
+  if (opts && opts.tab && opts.tab !== "info") qs.push("tab=" + encodeURIComponent(opts.tab));
+  if (opts && opts.resume != null) qs.push("resume=" + encodeURIComponent(opts.resume));
+  if (opts && opts.page != null) qs.push("page=" + encodeURIComponent(opts.page));
+  return "manga?" + slug + (qs.length ? "&" + qs.join("&") : "");
+}
+
 // Blu Manga — Core State, Reading History, Spotlight Search, Tools/Backup & PWA
 const DB_KEY = "blueManga_db_v4";
 const BM_KEY = "blueManga_bookmarks_v1";
@@ -137,7 +154,7 @@ function openRandomManga() {
   if (!mangaDatabase.length) return;
   const pick = mangaDatabase[Math.floor(Math.random() * mangaDatabase.length)];
   showToast("پیشنهاد شانسی: " + pick.titleFa);
-  setTimeout(() => { location.href = "manga.html?id=" + pick.id + "&tab=info"; }, 260);
+  setTimeout(() => { location.href = mangaUrl(pick); }, 260);
 }
 
 /* ---------- Spotlight Command Palette ---------- */
@@ -241,7 +258,7 @@ function renderSpotlight(q) {
   box.innerHTML = list.map((m, i) => {
     const latest = _spotLatestMap && _spotLatestMap[String(m.id)];
     return `
-    <button type="button" onclick="location.href='manga.html?id=${m.id}&tab=info'" class="spotlight-row ${i === _spotIdx ? "is-selected" : ""}">
+    <button type="button" onclick="location.href='${mangaUrl(m)}'" class="spotlight-row ${i === _spotIdx ? "is-selected" : ""}">
       <img src="${cv(m.cover)}" alt="" style="width:40px;height:56px;border-radius:8px;object-fit:cover;flex:none;" />
       <div style="min-width:0;flex:1;">
         <div style="display:flex;align-items:center;gap:6px;">
@@ -475,7 +492,7 @@ function hydrateHeaderProfileAvatar() {
     if (!sess || !sess.user) return;
     const av = localStorage.getItem(BLU_AVATAR_CACHE_KEY) || "";
     const dname = localStorage.getItem("blu_comment_name") || sess.user.user_metadata?.display_name || "پروفایل";
-    document.querySelectorAll('a.header-search-btn[href="profile.html"]').forEach(btn => {
+    document.querySelectorAll('a.header-search-btn[href="profile"], a.header-search-btn[href="profile.html"]').forEach(btn => {
       if (av) {
         btn.innerHTML = `<img src="${av.replace(/"/g, "&quot;")}" alt="${dname.replace(/"/g, "&quot;")}" style="width:28px;height:28px;border-radius:9px;object-fit:cover;border:1.5px solid #60a5fa;box-shadow:0 0 10px rgba(59,130,246,.4);" /><span class="header-search-label">${dname.replace(/</g, "&lt;")}</span>`;
       } else {

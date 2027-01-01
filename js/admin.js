@@ -610,7 +610,7 @@ async function uploadChapterToGithub() {
     renderExistingChapters(); if (typeof refreshRepoStorage === 'function') refreshRepoStorage();
 
     doneBox.innerHTML = `
-      <a href="manga.html?id=${m.id}&tab=chapters" class="btn-secondary" style="width:100%;justify-content:center;border-color:rgba(34,197,94,.45);color:#86efac;">
+      <a href="${mangaUrl(m, { tab: 'chapters' })}" class="btn-secondary" style="width:100%;justify-content:center;border-color:rgba(34,197,94,.45);color:#86efac;">
         <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i>
         <span>مشاهده چپتر ${chNum} در صفحه‌ی «${m.titleFa}» (پس از ~۱ دقیقه بروزرسانی گیت‌هاب)</span>
       </a>`;
@@ -904,7 +904,7 @@ async function uploadBatchChaptersToGithub() {
     renderExistingChapters(); if (typeof refreshRepoStorage === 'function') refreshRepoStorage();
 
     doneBox.innerHTML = `
-      <a href="manga.html?id=${m.id}&tab=chapters" class="btn-secondary" style="width:100%;justify-content:center;border-color:rgba(34,197,94,.45);color:#86efac;">
+      <a href="${mangaUrl(m, { tab: 'chapters' })}" class="btn-secondary" style="width:100%;justify-content:center;border-color:rgba(34,197,94,.45);color:#86efac;">
         <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i>
         <span>مشاهده ${uploadedChNums.length} چپتر جدید در صفحه‌ی «${m.titleFa}»</span>
       </a>`;
@@ -1003,7 +1003,7 @@ function renderExistingChapters() {
           <div style="font-size:.74rem;color:var(--text-secondary);">${count} صفحه</div>
         </div>
         <div style="display:flex;gap:8px;flex:none;">
-          <a href="manga.html?id=${m.id}&tab=chapters" class="btn-secondary" style="min-height:34px;padding:0 10px;font-size:.74rem;">مشاهده</a>
+          <a href="${mangaUrl(m, { tab: 'chapters' })}" class="btn-secondary" style="min-height:34px;padding:0 10px;font-size:.74rem;">مشاهده</a>
           <button type="button" onclick="deleteChapterEntry('${m.id}', '${num}')" class="btn-secondary" style="min-height:34px;padding:0 10px;font-size:.74rem;color:#fca5a5;">حذف</button>
         </div>
       </div>`;
@@ -1285,7 +1285,7 @@ async function uploadBackgroundToGithub() {
     clearBgFiles();
 
     doneBox.innerHTML = `
-      <a href="manga.html?id=${m.id}" class="btn-secondary" style="width:100%;justify-content:center;border-color:rgba(34,197,94,.45);color:#86efac;">
+      <a href="${mangaUrl(m)}" class="btn-secondary" style="width:100%;justify-content:center;border-color:rgba(34,197,94,.45);color:#86efac;">
         <i class="fa-solid fa-eye" aria-hidden="true"></i>
         <span>مشاهده بگراند متحرک در صفحه‌ی «${m.titleFa}» (پس از ~۱ دقیقه)</span>
       </a>`;
