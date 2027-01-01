@@ -460,6 +460,54 @@ function renderSimilar() {
 const crBtn = "padding:7px 12px;border-radius:12px;background:color-mix(in srgb,var(--work-accent,#2563eb) 22%,rgba(15,23,42,.58));border:1px solid var(--work-accent-border,rgba(147,197,253,.38));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 6px 16px rgba(0,0,0,.28);color:#f8fafc;font-size:12px;font-weight:800;display:inline-flex;align-items:center;gap:6px;cursor:pointer;";
 
 let prSeqToken = 0;
+const prPageCache = new Map();
+
+function prLoadPage(url) {
+  if (!url) return Promise.resolve(false);
+  const existing = prPageCache.get(url);
+  if (existing) {
+    if (existing.loaded) return Promise.resolve(true);
+    return existing.promise;
+  }
+  const entry = { img: new Image(), loaded: false, promise: null };
+  entry.promise = new Promise(resolve => {
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (ok) {
+        entry.loaded = true;
+        resolve(true);
+      } else {
+        prPageCache.delete(url);
+        resolve(false);
+      }
+    };
+    const timer = setTimeout(() => finish(false), 20000);
+    entry.img.onload = () => {
+      if (typeof entry.img.decode === "function") {
+        entry.img.decode().then(() => finish(true)).catch(() => finish(true));
+      } else {
+        finish(true);
+      }
+    };
+    entry.img.onerror = () => finish(false);
+    entry.img.src = url;
+    if (entry.img.complete && entry.img.naturalWidth > 0) finish(true);
+  });
+  prPageCache.set(url, entry);
+  return entry.promise;
+}
+
+async function prPreloadAhead(startIdx, count, token) {
+  for (let offset = 0; offset < count; offset++) {
+    if (token !== prSeqToken) return;
+    const targetUrl = crPages[startIdx + offset];
+    if (!targetUrl) break;
+    await prLoadPage(targetUrl);
+  }
+}
 
 async function prRunSequentialLoad(startIdx, token) {
   const box = document.getElementById("reader-pages");
@@ -579,7 +627,6 @@ function ensureProReader() {
           </div>
         </div>
         <img id="reader-img" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;transition:opacity 180ms ease;" />
-        </div>
         <div id="reader-spread" class="pr-spread-wrap" style="display:none;">
           <img id="reader-img-left" alt="" />
           <img id="reader-img-right" alt="" />
@@ -780,8 +827,12 @@ function crShowPage(i) {
   const sc = document.getElementById("pr-scrubber");
   if (sc) { sc.max = String(Math.max(1, n)); sc.value = String(Math.min(i + 1, n)); }
 
-  const _ld = document.getElementById("pr-page-loader"); if (_ld) _ld.style.display = "none";
+  const loader = document.getElementById("pr-page-loader");
+  const loaderNum = document.getElementById("pr-page-loader-num");
+  const myTok = ++prSeqToken;
+
   if (i >= n) {
+    if (loader) loader.style.display = "none";
     img.style.display = "none";
     spread.style.display = "none";
     end.style.display = "flex";
@@ -792,42 +843,53 @@ function crShowPage(i) {
     // RTL manga spread: 1st child renders on the RIGHT (page i), 2nd child renders on the LEFT (page i+1)
     const firstRight = document.getElementById("reader-img-left");
     const secondLeft = document.getElementById("reader-img-right");
-    firstRight.style.display = "block";
-    firstRight.src = crPages[i] || "";
-    if (crPages[i + 1]) { secondLeft.style.display = "block"; secondLeft.src = crPages[i + 1]; }
-    else { secondLeft.style.display = "none"; secondLeft.removeAttribute("src"); }
+    const url1 = crPages[i] || "";
+    const url2 = crPages[i + 1] || "";
+    const cached1 = !url1 || Boolean(prPageCache.get(url1)?.loaded);
+    const cached2 = !url2 || Boolean(prPageCache.get(url2)?.loaded);
+
+    const applySpread = () => {
+      if (myTok !== prSeqToken) return;
+      firstRight.style.display = "block";
+      firstRight.src = url1;
+      if (url2) { secondLeft.style.display = "block"; secondLeft.src = url2; }
+      else { secondLeft.style.display = "none"; secondLeft.removeAttribute("src"); }
+      if (loader) loader.style.display = "none";
+      prPreloadAhead(i + 2, 2, myTok);
+    };
+
+    if (cached1 && cached2) {
+      applySpread();
+    } else {
+      if (loaderNum) loaderNum.textContent = url2 ? `صفحه ${i + 1}-${i + 2} از ${n}` : `صفحه ${i + 1} از ${n}`;
+      if (loader) loader.style.display = "flex";
+      Promise.all([prLoadPage(url1), url2 ? prLoadPage(url2) : Promise.resolve(true)]).then(applySpread);
+    }
   } else {
     end.style.display = "none";
     spread.style.display = "none";
     img.style.display = "block";
-    const loader = document.getElementById("pr-page-loader");
-    const loaderNum = document.getElementById("pr-page-loader-num");
-    const myTok = ++prSeqToken;
     const targetSrc = crPages[i];
-    if (loaderNum) loaderNum.textContent = `صفحه ${i + 1} از ${n}`;
-    img.onload = null;
-    img.onerror = null;
-    if (loader) loader.style.display = "flex";
+    const cached = Boolean(prPageCache.get(targetSrc)?.loaded);
 
-    const probe = new Image();
-    probe.onload = () => {
-      if (myTok !== prSeqToken) return;
+    if (cached) {
       img.src = targetSrc;
       img.style.opacity = "1";
       if (loader) loader.style.display = "none";
-      // Strictly sequential: preload next page ONLY AFTER current page finishes!
-      if (crPages[i + 1]) {
-        const nextPre = new Image();
-        nextPre.src = crPages[i + 1];
-      }
-    };
-    probe.onerror = () => {
-      if (myTok !== prSeqToken) return;
-      img.src = targetSrc;
-      img.style.opacity = "1";
-      if (loader) loader.style.display = "none";
-    };
-    probe.src = targetSrc;
+      // Already in RAM: immediately preload next 2 pages sequentially and keep all loaded pages
+      prPreloadAhead(i + 1, 2, myTok);
+    } else {
+      if (loaderNum) loaderNum.textContent = `صفحه ${i + 1} از ${n}`;
+      if (loader) loader.style.display = "flex";
+      prLoadPage(targetSrc).then(() => {
+        if (myTok !== prSeqToken) return;
+        img.src = targetSrc;
+        img.style.opacity = "1";
+        if (loader) loader.style.display = "none";
+        // After current page finishes, sequentially download the next 2 pages and keep them cached
+        prPreloadAhead(i + 1, 2, myTok);
+      });
+    }
   }
   const txt = i >= n ? "پایان" : `${i + 1} / ${n}`; document.getElementById("reader-counter").textContent = txt; const fp = document.getElementById("pr-float-pill"); if (fp) fp.textContent = txt; const sl = document.getElementById("pr-scrub-lbl"); if (sl) sl.textContent = txt;
   document.getElementById("reader-bar").style.width = (Math.min(i + 1, n) / Math.max(1, n) * 100) + "%";
@@ -896,6 +958,7 @@ function prCycleMode() {
 }
 
 function openProReaderWithPages(manga, label, pages, startPage) {
+  prPageCache.clear();
   activeChapterLabel = label;
   crPages = pages;
   crIdx = startPage || 0;
@@ -970,6 +1033,7 @@ function readerStep(dir) {
 
 function closeProReader() {
   prSeqToken++;
+  prPageCache.clear();
   prStopAuto();
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   const o = document.getElementById("reader-overlay");
