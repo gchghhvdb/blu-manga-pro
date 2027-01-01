@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
+  <script>if(/\/profile\.html$/i.test(location.pathname)&&!/access_token|refresh_token|code=/i.test(location.hash+location.search)){history.replaceState(null,"",location.pathname.replace(/\/profile\.html$/i,"/profile")+location.search+location.hash);}</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>پروفایل کاربری | بلو مانگا</title>
@@ -21,8 +22,8 @@
   </main>
 
   <nav class="mobile-tabbar" aria-label="ناوبری موبایل">
-    <a href="index.html" class="tab-btn"><i class="fa-solid fa-house" aria-hidden="true"></i><span>خانه</span></a>
-    <a href="index.html#archive-sec" class="tab-btn"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>کتابخانه</span></a>
+    <a href="./" class="tab-btn"><i class="fa-solid fa-house" aria-hidden="true"></i><span>خانه</span></a>
+    <a href="./#archive-sec" class="tab-btn"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>کتابخانه</span></a>
     <button type="button" class="tab-btn" onclick="openSpotlight()"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>جستجو</span></button>
   </nav>
 
@@ -30,7 +31,7 @@
 
   <script src="js/covers.js"></script>
   <script src="js/data.js?v=13"></script>
-  <script src="js/common.js?v=48"></script>
-  <script src="profile/profile.js?v=50" defer></script>
+  <script src="js/common.js?v=69"></script>
+  <script src="profile/profile.js?v=69" defer></script>
 </body>
 </html>

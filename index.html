@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
+  <script>if(/\/index\.html$/i.test(location.pathname)){history.replaceState(null,"",location.pathname.replace(/\/index\.html$/i,"/")+location.search+location.hash);}</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>بلو مانگا | پلتفرم مدرن مطالعه آنلاین مانگا</title>
@@ -54,7 +55,7 @@
         </button>
       </nav>
 
-      <a href="profile.html" class="header-search-btn" aria-label="پروفایل کاربری">
+      <a href="profile" class="header-search-btn" aria-label="پروفایل کاربری">
         <i class="fa-regular fa-user" aria-hidden="true"></i>
         <span class="header-search-label">پروفایل</span>
       </a>
@@ -75,11 +76,11 @@
         <div id="hero-content" class="hero-grid"></div>
 
         <div id="hero-cta-bar" class="hero-cta-row hero-cta-static">
-          <a id="hero-btn-read" href="manga.html" class="btn-cta hero-btn-adaptive">
+          <a id="hero-btn-read" href="manga" class="btn-cta hero-btn-adaptive">
             <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i>
             <span>شروع مطالعه</span>
           </a>
-          <a id="hero-btn-info" href="manga.html" class="btn-secondary">جزئیات اثر</a>
+          <a id="hero-btn-info" href="manga" class="btn-secondary">جزئیات اثر</a>
           <button type="button" id="hero-btn-bm" onclick="toggleCurrentHeroBookmark()" class="icon-square" aria-label="افزودن به لیست من">
             <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
           </button>
@@ -267,8 +268,8 @@
 
   <script src="js/covers.js"></script>
   <script src="js/data.js?v=13"></script>
-  <script src="js/common.js?v=56"></script>
+  <script src="js/common.js?v=69"></script>
   <script src="intro/intro.js?v=37" defer></script>
-  <script src="js/home.js?v=56"></script>
+  <script src="js/home.js?v=69"></script>
 </body>
 </html>
