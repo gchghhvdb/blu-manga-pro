@@ -5143,6 +5143,31 @@
         "chapters/the-beginning-after-the-end/110/029.webp",
         "chapters/the-beginning-after-the-end/110/030.webp"
       ],
+      "111": [
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/001.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/002.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/003.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/004.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/005.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/006.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/007.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/008.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/009.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/010.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/011.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/012.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/013.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/014.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/015.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/016.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/017.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/018.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/019.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/020.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/021.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/022.webp",
+        "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/111/023.webp"
+      ],
       "112": [
         "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/112/001.webp",
         "https://cdn.jsdelivr.net/gh/gchghhvdb/blu-chapters-1@main/chapters/the-beginning-after-the-end/112/002.webp",
@@ -5680,6 +5705,7 @@
       "108": 1798786774778,
       "109": 1798786803938,
       "110": 1798786841045,
+      "111": 1798825806102,
       "112": 1798790552573,
       "113": 1798790587191,
       "114": 1798790626045,
@@ -5695,6 +5721,6 @@
       "124": 1798791070604,
       "125": 1798791119051
     },
-    "updatedAt": 1798791119051
+    "updatedAt": 1798825806102
   }
 }
