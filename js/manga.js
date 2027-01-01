@@ -481,7 +481,7 @@ async function prRunSequentialLoad(startIdx, token) {
     const lbl = slot.querySelector(".pr-slot-lbl");
     const src = slot.dataset.src;
     if (!img || !src) continue;
-    if (lbl) lbl.textContent = `در حال بارگذاری صفحه ${idx + 1}...`;
+    const sub = slot.querySelector(".pr-slot-sub"); if (sub) sub.textContent = "در حال بارگذاری...";
 
     await new Promise(resolve => {
       let settled = false;
@@ -493,10 +493,11 @@ async function prRunSequentialLoad(startIdx, token) {
           slot.dataset.loaded = "1";
           slot.style.minHeight = "0";
           slot.style.background = "transparent";
+          slot.style.borderBottom = "0";
           if (lbl) lbl.remove();
           img.style.display = "block";
         } else if (lbl) {
-          lbl.textContent = `خطا در بارگذاری صفحه ${idx + 1}`;
+          const sub = slot.querySelector(".pr-slot-sub"); if (sub) sub.textContent = "خطا در بارگذاری صفحه";
         }
         resolve();
       };
@@ -524,6 +525,21 @@ function ensureProReader() {
         -webkit-user-drag: none !important;
         -webkit-touch-callout: none !important;
       }
+      @keyframes prSpin { to { transform: rotate(360deg); } }
+      .pr-spin {
+        width: 38px; height: 38px; border-radius: 50%;
+        border: 3px solid rgba(255,255,255,.12);
+        border-top-color: var(--work-accent, #3b82f6);
+        animation: prSpin 720ms linear infinite;
+      }
+      .pr-slot-card {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+        padding: 24px 28px; border-radius: 18px;
+        background: rgba(12, 18, 34, .78);
+        border: 1px solid var(--work-accent-border, rgba(147,197,253,.24));
+        backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+        text-align: center;
+      }
     `;
     document.head.appendChild(st);
   }
@@ -548,7 +564,14 @@ function ensureProReader() {
 
     <div id="reader-body" style="flex:1;position:relative;overflow:hidden;filter:brightness(${prBrightness}%)">
       <div id="reader-page" style="position:absolute;inset:0;touch-action:pan-y;">
-        <img id="reader-img" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;" />
+        <div id="pr-page-loader" style="display:none;position:absolute;inset:0;z-index:4;align-items:center;justify-content:center;background:rgba(0,0,0,.45);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);">
+          <div class="pr-slot-card">
+            <div class="pr-spin"></div>
+            <div id="pr-page-loader-num" style="font-size:.92rem;font-weight:900;color:#f8fafc;">صفحه ۱</div>
+            <div style="font-size:.76rem;color:var(--work-accent-soft,#93c5fd);">در حال بارگذاری صفحه...</div>
+          </div>
+        </div>
+        <img id="reader-img" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;transition:opacity 180ms ease;" />
         <div id="reader-spread" class="pr-spread-wrap" style="display:none;">
           <img id="reader-img-left" alt="" />
           <img id="reader-img-right" alt="" />
@@ -723,6 +746,8 @@ function prScrubTo(pageNum) {
     const sc = document.getElementById("reader-scroll");
     const target = box && box.children[crIdx];
     if (sc && target) sc.scrollTop = target.offsetTop;
+    prSeqToken++;
+    prRunSequentialLoad(crIdx, prSeqToken);
     const pageTxt = `${clamped} / ${total}`;
     const fp = document.getElementById("pr-float-pill");
     if (fp) fp.textContent = pageTxt;
@@ -744,6 +769,7 @@ function crShowPage(i) {
   const sc = document.getElementById("pr-scrubber");
   if (sc) { sc.max = String(Math.max(1, n)); sc.value = String(Math.min(i + 1, n)); }
 
+  const _ld = document.getElementById("pr-page-loader"); if (_ld) _ld.style.display = "none";
   if (i >= n) {
     img.style.display = "none";
     spread.style.display = "none";
@@ -760,9 +786,35 @@ function crShowPage(i) {
     end.style.display = "none";
     spread.style.display = "none";
     img.style.display = "block";
-    img.src = crPages[i];
+    const loader = document.getElementById("pr-page-loader");
+    const loaderNum = document.getElementById("pr-page-loader-num");
+    const myTok = ++prSeqToken;
+    const targetSrc = crPages[i];
+    if (loaderNum) loaderNum.textContent = `صفحه ${i + 1} از ${n}`;
+    img.onload = null;
+    img.onerror = null;
+    if (loader) loader.style.display = "flex";
+
+    const probe = new Image();
+    probe.onload = () => {
+      if (myTok !== prSeqToken) return;
+      img.src = targetSrc;
+      img.style.opacity = "1";
+      if (loader) loader.style.display = "none";
+      // Strictly sequential: preload next page ONLY AFTER current page finishes!
+      if (crPages[i + 1]) {
+        const nextPre = new Image();
+        nextPre.src = crPages[i + 1];
+      }
+    };
+    probe.onerror = () => {
+      if (myTok !== prSeqToken) return;
+      img.src = targetSrc;
+      img.style.opacity = "1";
+      if (loader) loader.style.display = "none";
+    };
+    probe.src = targetSrc;
   }
-  for (let k = 1; k <= 3; k++) if (crPages[i + k]) { const pre = new Image(); pre.src = crPages[i + k]; }
   const txt = i >= n ? "پایان" : `${i + 1} / ${n}`; document.getElementById("reader-counter").textContent = txt; const fp = document.getElementById("pr-float-pill"); if (fp) fp.textContent = txt; const sl = document.getElementById("pr-scrub-lbl"); if (sl) sl.textContent = txt;
   document.getElementById("reader-bar").style.width = (Math.min(i + 1, n) / Math.max(1, n) * 100) + "%";
   if (typeof activeChapterLabel === "number") saveReadingProgress(activeMangaId, activeChapterLabel, Math.min(i, n - 1), n);
@@ -781,9 +833,14 @@ function crApplyMode() {
   if (!isScroll) { prStopAuto(); crShowPage(Math.min(crIdx, crPages.length)); return; }
   const box = document.getElementById("reader-pages"), sc = document.getElementById("reader-scroll");
   if (!crBuilt) {
+    const totalP = crPages.length;
     box.innerHTML = crPages.map((p, i) => `
-      <div class="pr-page-slot" data-idx="${i}" data-src="${String(p).replace(/"/g, "&quot;")}" style="position:relative;width:100%;min-height:280px;background:#070912;display:flex;align-items:center;justify-content:center;">
-        <span class="pr-slot-lbl" style="font-size:12px;color:#475569;font-weight:700;">در صف بارگذاری (صفحه ${i + 1})</span>
+      <div class="pr-page-slot" data-idx="${i}" data-src="${String(p).replace(/"/g, "&quot;")}" style="position:relative;width:100%;min-height:58dvh;background:#04060d;border-bottom:1px solid rgba(148,163,184,.08);display:flex;align-items:center;justify-content:center;">
+        <div class="pr-slot-lbl pr-slot-card">
+          <div class="pr-spin"></div>
+          <div style="font-size:.88rem;font-weight:900;color:#f8fafc;">صفحه ${i + 1} از ${totalP}</div>
+          <div class="pr-slot-sub" style="font-size:.74rem;color:var(--work-accent-soft,#93c5fd);">در انتظار بارگذاری...</div>
+        </div>
         <img alt="صفحه ${i + 1}" draggable="false" style="display:none;width:100%;height:auto;pointer-events:none;">
       </div>`).join("");
     crBuilt = true;
