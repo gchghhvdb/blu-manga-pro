@@ -301,7 +301,10 @@ async function handleArchiveSelected(fileList) {
 /* ---------- Image WebP Compression & Base64 ---------- */
 function fileToBase64(file, convertWebp) {
   return new Promise((resolve, reject) => {
-    if (!convertWebp) {
+    const lowerName = String(file.name || "").toLowerCase();
+    const alreadyFast = (lowerName.endsWith(".webp") && file.size <= 750 * 1024) ||
+                        ((lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) && file.size <= 220 * 1024);
+    if (!convertWebp || alreadyFast) {
       const reader = new FileReader();
       reader.onload = () => {
         const res = String(reader.result || "");
@@ -430,12 +433,20 @@ async function ghApi(cfg, method, endpoint, bodyObj) {
   return res.json();
 }
 
-async function ghCreateBlob(cfg, base64Content) {
-  const data = await ghApi(cfg, "POST", "/git/blobs", {
-    content: base64Content,
-    encoding: "base64"
-  });
-  return data.sha;
+async function ghCreateBlob(cfg, base64Content, attempt = 1) {
+  try {
+    const data = await ghApi(cfg, "POST", "/git/blobs", {
+      content: base64Content,
+      encoding: "base64"
+    });
+    return data.sha;
+  } catch (err) {
+    if (attempt < 3) {
+      await new Promise(r => setTimeout(r, 700 * attempt));
+      return ghCreateBlob(cfg, base64Content, attempt + 1);
+    }
+    throw err;
+  }
 }
 
 async function ghCommitMultipleFiles(cfg, filesList, message, attempt = 1) {
@@ -518,7 +529,7 @@ async function uploadChapterToGithub() {
     let completed = 0;
 
     // Upload blobs in parallel batches of 3 (fast + zero workflow triggers yet!)
-    const CONCURRENCY = 3;
+    const CONCURRENCY = 8;
     let nextIdx = 0;
     async function worker() {
       while (nextIdx < totalPages) {
@@ -730,13 +741,16 @@ async function extractChapterFileToFiles(file, onPageProgress) {
     }
   });
   entries.sort(naturalCompare);
-  for (let i = 0; i < entries.length; i++) {
-    if (onPageProgress) onPageProgress(i + 1, entries.length);
-    const blob = await entries[i].entry.async("blob");
-    const ext = (entries[i].name.split(".").pop() || "jpg").toLowerCase();
+  let extDone = 0;
+  const extracted = await Promise.all(entries.map(async (item) => {
+    const blob = await item.entry.async("blob");
+    extDone++;
+    if (onPageProgress && (extDone % 4 === 0 || extDone === entries.length)) onPageProgress(extDone, entries.length);
+    const ext = (item.name.split(".").pop() || "jpg").toLowerCase();
     const mime = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
-    out.push(new File([blob], entries[i].name.split("/").pop(), { type: mime }));
-  }
+    return new File([blob], item.name.split("/").pop(), { type: mime });
+  }));
+  out.push(...extracted);
   return out;
 }
 
@@ -806,7 +820,7 @@ async function uploadBatchChaptersToGithub() {
           );
         }
       }
-      await Promise.all(Array.from({ length: Math.min(3, pageFiles.length) }, () => worker()));
+      await Promise.all(Array.from({ length: Math.min(8, pageFiles.length) }, () => worker()));
 
       if (!chaptersDb[idKey].dates) chaptersDb[idKey].dates = {};
       const nowBatchTs = Date.now();
