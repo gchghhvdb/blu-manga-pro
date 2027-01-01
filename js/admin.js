@@ -120,7 +120,7 @@ function onMangaChange() {
   if (bStart) bStart.value = nextNum;
 
   updateTargetPathPreview();
-  renderExistingChapters();
+  renderExistingChapters(); if (typeof refreshRepoStorage === 'function') refreshRepoStorage();
 }
 
 function updateTargetPathPreview() {
@@ -583,7 +583,7 @@ async function uploadChapterToGithub() {
       document.getElementById("adm-ch-num").value = numVal + 1;
       updateTargetPathPreview();
     }
-    renderExistingChapters();
+    renderExistingChapters(); if (typeof refreshRepoStorage === 'function') refreshRepoStorage();
 
     doneBox.innerHTML = `
       <a href="manga.html?id=${m.id}&tab=chapters" class="btn-secondary" style="width:100%;justify-content:center;border-color:rgba(34,197,94,.45);color:#86efac;">
@@ -852,7 +852,7 @@ async function uploadBatchChaptersToGithub() {
     setBatchProgress(true, `همه ${uploadedChNums.length} چپتر با فقط ۱ بار بیلد منتشر شدند!`, 100);
     showToast(`${uploadedChNums.length} چپتر یکجا روی گیت‌هاب ثبت شد!`);
     clearBatchQueue();
-    renderExistingChapters();
+    renderExistingChapters(); if (typeof refreshRepoStorage === 'function') refreshRepoStorage();
 
     doneBox.innerHTML = `
       <a href="manga.html?id=${m.id}&tab=chapters" class="btn-secondary" style="width:100%;justify-content:center;border-color:rgba(34,197,94,.45);color:#86efac;">
@@ -897,7 +897,7 @@ function downloadChaptersJsonOnly() {
   a.href = URL.createObjectURL(blob);
   a.download = "chapters.json";
   a.click();
-  renderExistingChapters();
+  renderExistingChapters(); if (typeof refreshRepoStorage === 'function') refreshRepoStorage();
   showToast("فایل chapters.json دانلود شد؛ در پوشه data/ جایگزین کن");
 }
 
@@ -915,7 +915,7 @@ async function loadChaptersRegistry(preferGithub = false) {
         const bin = atob((j.content || "").replace(/\s/g, ""));
         const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
         chaptersDb = JSON.parse(new TextDecoder().decode(bytes));
-        renderExistingChapters();
+        renderExistingChapters(); if (typeof refreshRepoStorage === 'function') refreshRepoStorage();
         return;
       }
     } catch (e) {}
@@ -927,7 +927,7 @@ async function loadChaptersRegistry(preferGithub = false) {
   } catch (e) {
     chaptersDb = {};
   }
-  renderExistingChapters();
+  renderExistingChapters(); if (typeof refreshRepoStorage === 'function') refreshRepoStorage();
 }
 
 function renderExistingChapters() {
@@ -979,7 +979,7 @@ async function deleteChapterEntry(mangaId, chNum) {
   } else {
     showToast("از لیست محلی حذف شد (برای ذخیره بدون توکن، دکمه دانلود chapters.json را بزن)");
   }
-  renderExistingChapters();
+  renderExistingChapters(); if (typeof refreshRepoStorage === 'function') refreshRepoStorage();
 }
 
 
@@ -1725,4 +1725,54 @@ function closeMangaWorkspace() {
 document.addEventListener("DOMContentLoaded", () => {
   setTimeout(renderAdminPosterGrid, 150);
   setTimeout(renderAdminPosterGrid, 1200);
+});
+
+
+/* ==========================================================================
+   v53: Live GitHub Repository Storage Meter (1000 MB GitHub Pages Soft Limit)
+   ========================================================================== */
+async function refreshRepoStorage() {
+  const txt = document.getElementById("adm-storage-text");
+  const fill = document.getElementById("adm-storage-fill");
+  const pctEl = document.getElementById("adm-storage-pct");
+  const stEl = document.getElementById("adm-storage-status");
+  if (!txt) return;
+  try {
+    const owner = (document.getElementById("gh-owner")?.value || "gchghhvdb").trim();
+    const repo = (document.getElementById("gh-repo")?.value || "blu-manga-pro").trim();
+    const token = (document.getElementById("gh-token")?.value || "").trim();
+    const headers = { Accept: "application/vnd.github+json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}?t=${Date.now()}`, {
+      headers,
+      cache: "no-store"
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const info = await res.json();
+    const kb = Number(info.size) || 0;
+    const mb = kb / 1024;
+    const limitMb = 1000;
+    const pct = Math.min(100, Math.round((mb / limitMb) * 100));
+    txt.textContent = `${mb.toFixed(1)} MB / 1000 MB`;
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (fill) {
+      fill.style.width = `${Math.max(2, pct)}%`;
+      if (pct >= 90) {
+        fill.style.background = "linear-gradient(90deg,#dc2626,#f87171)";
+        if (stEl) stEl.textContent = "هشدار: نزدیک سقف ۱ گیگابایت GitHub Pages!";
+      } else if (pct >= 70) {
+        fill.style.background = "linear-gradient(90deg,#d97706,#fbbf24)";
+        if (stEl) stEl.textContent = "بیش از ۷۰٪ پر شده — به زودی به فضای ابری نیاز داری";
+      } else {
+        fill.style.background = "linear-gradient(90deg,#2563eb,#38bdf8)";
+        if (stEl) stEl.textContent = `فضای خالی باقی‌مانده: ${(Math.max(0, limitMb - mb)).toFixed(0)} مگابایت (وضعیت عالی)`;
+      }
+    }
+  } catch (e) {
+    txt.textContent = "نامشخص";
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  setTimeout(refreshRepoStorage, 300);
 });
