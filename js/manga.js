@@ -552,6 +552,7 @@ function ensureProReader() {
         position: absolute;
         inset: 0;
         z-index: 6;
+        direction: ltr !important;
         pointer-events: none;
         overflow: hidden;
       }
@@ -573,14 +574,16 @@ function ensureProReader() {
         position: absolute;
         top: 0;
         bottom: 0;
-        width: 56px;
+        left: 0;
+        width: 52px;
         background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.58) 100%);
         will-change: transform, opacity;
       }
       #pr-curl-flap {
         position: absolute;
-        top: -2%;
-        bottom: -2%;
+        top: -1%;
+        bottom: -1%;
+        left: 0;
         overflow: hidden;
         background: #e5e7eb;
         box-shadow: -12px 0 28px rgba(0,0,0,.62), 6px 0 18px rgba(0,0,0,.45);
@@ -721,23 +724,24 @@ function ensureProReader() {
     if (!oldClip || !shadow || !flap || !flapImg) return;
 
     const foldX = p * W;
-    // Clip old page to the right of foldX (left side 0..foldX reveals the new page underneath!)
+    // Clip old page to the right of foldX (left side 0..foldX reveals new page underneath)
     oldClip.style.clipPath = `inset(0 0 0 ${foldX.toFixed(1)}px)`;
 
-    // Realistic cylindrical paper back-flap width swells in the middle of the turn & tapers at edges
+    // Smooth cylindrical paper curl back-flap anchored right at foldX
     const swell = Math.sin(p * Math.PI);
-    const flapW = Math.max(0, swell * Math.min(W * 0.28, 130));
-    const tiltDeg = -swell * 2.4;
+    const flapW = Math.max(0, swell * Math.min(W * 0.22, 96));
+    const tiltDeg = -swell * 1.6;
 
     flap.style.width = `${flapW.toFixed(1)}px`;
-    flap.style.transform = `translate3d(${(foldX - flapW * 0.15).toFixed(1)}px, 0, 0) rotate(${tiltDeg.toFixed(2)}deg)`;
-    flap.style.opacity = swell > 0.01 ? "1" : "0";
+    flap.style.transform = `translate3d(${foldX.toFixed(1)}px, 0, 0) rotate(${tiltDeg.toFixed(2)}deg)`;
+    flap.style.opacity = swell > 0.02 ? "1" : "0";
 
     flapImg.style.width = `${W}px`;
-    flapImg.style.left = `${(-(W - foldX)).toFixed(1)}px`;
+    flapImg.style.left = `${(-foldX).toFixed(1)}px`;
 
-    shadow.style.transform = `translate3d(${(foldX - 56).toFixed(1)}px, 0, 0)`;
-    shadow.style.opacity = (swell * 0.95).toFixed(3);
+    // Soft cast shadow on the revealed new page just to the left of foldX
+    shadow.style.transform = `translate3d(${(foldX - 52).toFixed(1)}px, 0, 0)`;
+    shadow.style.opacity = (swell * 0.85).toFixed(3);
   }
 
   function prEndCurl() {
@@ -788,17 +792,27 @@ function ensureProReader() {
     const newSrc = crPages[targetIdx];
     if (!oldSrc || !newSrc) { crShowPage(targetIdx); return; }
 
-    if (dir > 0) {
-      // Forward (RTL): new page underneath, old page peels from left (0) -> right (1)
-      if (!prBeginCurlOverlay(oldSrc)) { crShowPage(targetIdx); return; }
-      prPaintCurl(0);
-      crShowPage(targetIdx);
-      prAnimateCurl(0, 1, 390);
+    const runCurlNow = () => {
+      if (dir > 0) {
+        if (!prBeginCurlOverlay(oldSrc)) { crShowPage(targetIdx); return; }
+        prPaintCurl(0);
+        const img = document.getElementById("reader-img");
+        if (img) img.src = newSrc;
+        prAnimateCurl(0, 1, 380, () => { crShowPage(targetIdx); });
+      } else {
+        if (!prBeginCurlOverlay(newSrc)) { crShowPage(targetIdx); return; }
+        prPaintCurl(1);
+        prAnimateCurl(1, 0, 380, () => { crShowPage(targetIdx); });
+      }
+    };
+
+    // Check if target image is already cached in memory for zero-jank curl!
+    const pre = new Image();
+    pre.src = newSrc;
+    if (pre.complete && pre.naturalWidth > 0) {
+      runCurlNow();
     } else {
-      // Backward (RTL): old page underneath, previous page uncurls from right (1) -> left (0)
-      if (!prBeginCurlOverlay(newSrc)) { crShowPage(targetIdx); return; }
-      prPaintCurl(1);
-      prAnimateCurl(1, 0, 390, () => { crShowPage(targetIdx); });
+      crShowPage(targetIdx);
     }
   };
 
