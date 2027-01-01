@@ -570,7 +570,7 @@ function pfReadWorksList() {
       works.push({
         m,
         meta: `چپتر ${item.chapterNum} · ${item.pct}%`,
-        href: `manga.html?id=${m.id}&tab=chapters&resume=${item.chapterNum}&page=${item.pageIdx || 0}`
+        href: mangaUrl(m, { tab: "chapters", resume: item.chapterNum, page: item.pageIdx || 0 })
       });
     }
   });
@@ -583,7 +583,7 @@ function pfReadWorksList() {
       works.push({
         m,
         meta: `${readMap[idStr].length} چپتر خوانده‌شده`,
-        href: `manga.html?id=${m.id}&tab=chapters`
+        href: mangaUrl(m, { tab: "chapters" })
       });
     }
   });
@@ -726,7 +726,7 @@ function pfRender() {
               ${filteredBm.map(m => {
                 const st = shelfMap[String(m.id)];
                 return `
-                <a href="manga.html?id=${m.id}&tab=chapters" class="pf-bm-card">
+                <a href="${mangaUrl(m, { tab: 'chapters' })}" class="pf-bm-card">
                   <div class="pf-bm-poster">
                     <img src="${cv(m.cover)}" alt="${pfEsc(m.titleFa)}" loading="lazy" />
                     ${st && PF_SHELF_LABELS[st] ? `<span class="pf-bm-status">${PF_SHELF_LABELS[st]}</span>` : ""}
@@ -786,7 +786,7 @@ function pfRender() {
         ${pfNotifs.length
           ? `<div class="pf-history-list">
               ${pfNotifs.map(n => `
-                <a href="manga.html?id=${n.manga.id}&tab=chapters" class="pf-hist-row">
+                <a href="${mangaUrl(n.manga, { tab: 'chapters' })}" class="pf-hist-row">
                   <img src="${cv(n.manga.cover)}" alt="${pfEsc(n.manga.titleFa)}" loading="lazy" />
                   <div class="pf-hist-info">
                     <div class="pf-hist-title">${pfEsc(n.manga.titleFa)}</div>
