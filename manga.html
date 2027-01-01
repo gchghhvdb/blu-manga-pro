@@ -106,6 +106,7 @@
             <span>نظرات</span>
             <span id="tab-comments-count" class="nav-count">0</span>
           </button>
+          <button type="button" id="tab-source" class="detail-tab-btn" onclick="switchTab('source')" role="tab">منبع</button>
         </div>
       </div>
     </section>
@@ -155,6 +156,13 @@
           </div>
           <div id="comments-list" style="display:grid;gap:10px;"></div>
         </div>
+
+        <!-- Source Panel (Ready for custom source info) -->
+        <div id="panel-source" hidden style="display:grid;grid-template-columns:1fr;gap:14px;">
+          <div id="source-box" style="padding:28px 20px;border-radius:var(--radius-lg);background:var(--bg-surface);border:1px solid var(--border-subtle);text-align:center;color:var(--text-secondary);font-size:.86rem;">
+            اطلاعات منبع این اثر به‌زودی اضافه می‌شود.
+          </div>
+        </div>
       </div>
     </section>
 
@@ -184,6 +192,6 @@
   <script src="js/data.js?v=13"></script>
   <script src="js/common.js?v=56"></script>
   <script src="js/panels.js?v=7"></script>
-  <script src="js/manga.js?v=48"></script>
+  <script src="js/manga.js?v=57"></script>
 </body>
 </html>
