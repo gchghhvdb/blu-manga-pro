@@ -1595,3 +1595,120 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 });
+
+
+/* ==========================================================================
+   v51: Visual 3-Column Poster Grid & Per-Manga Dedicated Workspace
+   ========================================================================== */
+let admActiveWorkId = null;
+
+function renderAdminPosterGrid() {
+  const grid = document.getElementById("adm-poster-grid");
+  if (!grid || typeof mangaDatabase === "undefined") return;
+  const q = (document.getElementById("adm-grid-search")?.value || "").trim().toLowerCase();
+  const tFilter = document.getElementById("adm-grid-type")?.value || "all";
+
+  const list = mangaDatabase.filter(m => {
+    if (tFilter !== "all" && workType(m) !== tFilter) return false;
+    if (!q) return true;
+    const hay = `${m.titleFa || ""} ${m.titleEn || ""} ${m.mainGenre || ""}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (!list.length) {
+    grid.innerHTML = '<div style="grid-column:1/-1;padding:28px;text-align:center;color:#94a3b8;font-size:.84rem;">اثری پیدا نشد.</div>';
+    return;
+  }
+
+  grid.innerHTML = list.map(m => {
+    const wt = workType(m);
+    const wtLabel = workTypeLabel(m);
+    const cfg = (typeof liveChapters !== "undefined" && liveChapters[String(m.id)]) ? liveChapters[String(m.id)] : null;
+    const chNums = cfg && cfg.chapters ? Object.keys(cfg.chapters).map(Number).filter(n => !isNaN(n)) : [];
+    const maxCh = chNums.length ? Math.max(...chNums) : null;
+    return `
+      <button type="button" class="adm-poster-card" onclick="openMangaWorkspace(${m.id})">
+        <div class="adm-poster-frame">
+          <img src="${cv(m.cover)}" alt="${String(m.titleFa || "").replace(/"/g, "&quot;")}" loading="lazy" decoding="async" />
+          <span class="adm-poster-type is-${wt}">${wtLabel}</span>
+          ${maxCh !== null ? `<span class="adm-poster-ch">چپتر ${maxCh}</span>` : ""}
+        </div>
+        <div class="adm-poster-title">${m.titleFa || ""}</div>
+        <div class="adm-poster-meta">${m.mainGenre || ""} · ${m.year || ""}</div>
+      </button>`;
+  }).join("");
+}
+
+function openMangaWorkspace(mangaId) {
+  const m = (typeof mangaDatabase !== "undefined" ? mangaDatabase : []).find(x => x.id === Number(mangaId));
+  if (!m) return;
+  admActiveWorkId = m.id;
+
+  const gv = document.getElementById("adm-grid-view");
+  const ws = document.getElementById("adm-workspace");
+  if (gv) gv.style.display = "none";
+  if (ws) ws.style.display = "flex";
+
+  // Show all 3 tabs
+  const tabsEl = document.querySelector(".admin-tabs");
+  if (tabsEl) tabsEl.style.display = "grid";
+
+  // Update workspace header bar
+  const cov = document.getElementById("adm-ws-cover");
+  if (cov) { cov.src = cv(m.cover); cov.style.display = "block"; }
+  const tEl = document.getElementById("adm-ws-title");
+  if (tEl) tEl.textContent = m.titleFa || "";
+  const cfg = (typeof liveChapters !== "undefined" && liveChapters[String(m.id)]) ? liveChapters[String(m.id)] : null;
+  const chCount = cfg && cfg.chapters ? Object.keys(cfg.chapters).length : 0;
+  const sEl = document.getElementById("adm-ws-sub");
+  if (sEl) sEl.textContent = `${workTypeLabel(m)} · ${chCount} چپتر آپلودشده · ${m.mainGenre || ""}`;
+
+  // Lock chapter selector, background selector, and edit form to THIS manga
+  const chSel = document.getElementById("adm-manga");
+  if (chSel) { chSel.value = String(m.id); if (typeof onMangaChange === "function") onMangaChange(); }
+  const bgSel = document.getElementById("bg-manga");
+  if (bgSel) { bgSel.value = String(m.id); if (typeof onBgMangaChange === "function") onBgMangaChange(); }
+  if (typeof startEditManga === "function") startEditManga(m.id);
+
+  // Switch to Chapters tab by default
+  if (typeof switchAdminTab === "function") switchAdminTab("chapters");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function openNewMangaWorkspace() {
+  admActiveWorkId = null;
+  const gv = document.getElementById("adm-grid-view");
+  const ws = document.getElementById("adm-workspace");
+  if (gv) gv.style.display = "none";
+  if (ws) ws.style.display = "flex";
+
+  const tabsEl = document.querySelector(".admin-tabs");
+  if (tabsEl) tabsEl.style.display = "none";
+
+  const cov = document.getElementById("adm-ws-cover");
+  if (cov) cov.style.display = "none";
+  const tEl = document.getElementById("adm-ws-title");
+  if (tEl) tEl.textContent = "افزودن مانگا / مانهوای جدید";
+  const sEl = document.getElementById("adm-ws-sub");
+  if (sEl) sEl.textContent = "مشخصات و کاور اثر جدید را وارد کن و منتشر کن";
+
+  if (typeof cancelEditManga === "function") cancelEditManga();
+  if (typeof switchAdminTab === "function") switchAdminTab("manga");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function closeMangaWorkspace() {
+  admActiveWorkId = null;
+  const gv = document.getElementById("adm-grid-view");
+  const ws = document.getElementById("adm-workspace");
+  if (ws) ws.style.display = "none";
+  if (gv) gv.style.display = "flex";
+  renderAdminPosterGrid();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+// Re-render poster grid automatically once DOM & liveChapters are ready
+document.addEventListener("DOMContentLoaded", () => {
+  setTimeout(renderAdminPosterGrid, 150);
+  setTimeout(renderAdminPosterGrid, 1200);
+});
