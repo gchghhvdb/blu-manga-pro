@@ -113,7 +113,31 @@ function getReadChaptersMap() {
   try { return JSON.parse(localStorage.getItem(READ_KEY) || "{}"); } catch (e) { return {}; }
 }
 
+function isBluUserLoggedIn() {
+  try {
+    const raw = localStorage.getItem("bluManga_auth_session_v1");
+    if (!raw) return false;
+    const s = JSON.parse(raw);
+    return Boolean(s && s.access_token && s.user && s.user.id);
+  } catch (e) { return false; }
+}
+
+function clearLocalUserReadingData() {
+  try {
+    localStorage.removeItem(HIST_KEY);
+    localStorage.removeItem(READ_KEY);
+    localStorage.removeItem(BM_KEY);
+    localStorage.removeItem(SHELF_KEY);
+    localStorage.removeItem(BLU_AVATAR_CACHE_KEY);
+    localStorage.removeItem("blu_comment_name");
+    localStorage.removeItem("bluManga_synced_uid_v1");
+  } catch (e) {}
+  bookmarkedIds = [];
+  if (typeof updateBookmarkBadge === "function") updateBookmarkBadge();
+}
+
 function saveReadingProgress(mangaId, chapterNum, pageIdx, totalPages) {
+  if (!isBluUserLoggedIn()) return;
   try {
     const list = getReadingHistory().filter(x => x.mangaId !== mangaId);
     const pct = totalPages > 0 ? Math.min(100, Math.max(5, Math.round(((pageIdx + 1) / totalPages) * 100))) : 100;
@@ -126,9 +150,9 @@ function saveReadingProgress(mangaId, chapterNum, pageIdx, totalPages) {
       if (!map[mangaId].includes(chapterNum)) {
         map[mangaId].push(chapterNum);
         localStorage.setItem(READ_KEY, JSON.stringify(map));
-        if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync();
       }
     }
+    if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync();
   } catch (e) {}
 }
 
@@ -137,6 +161,7 @@ function removeHistoryItem(mangaId, ev) {
   const list = getReadingHistory().filter(x => x.mangaId !== mangaId);
   try { localStorage.setItem(HIST_KEY, JSON.stringify(list)); } catch (e) {}
   if (typeof renderContinueReading === "function") renderContinueReading();
+  if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync();
   showToast("از ادامه مطالعه حذف شد");
 }
 
@@ -562,3 +587,106 @@ function scheduleBluCloudSync() {
     } catch (e) {}
   }, 1200);
 }
+
+
+/* ---------- v70: Auto Pull Cloud Reading History & Profile on Every Page ---------- */
+async function pullBluCloudProfileOnLoad() {
+  try {
+    const raw = localStorage.getItem("bluManga_auth_session_v1");
+    if (!raw) return;
+    const sess = JSON.parse(raw);
+    if (!sess || !sess.user || !sess.user.id || !sess.access_token) return;
+
+    const uid = String(sess.user.id);
+    const prevUid = localStorage.getItem("bluManga_synced_uid_v1") || "";
+    const switchedAccount = Boolean(prevUid && prevUid !== uid);
+    if (switchedAccount) {
+      localStorage.removeItem(HIST_KEY);
+      localStorage.removeItem(READ_KEY);
+      localStorage.removeItem(BM_KEY);
+      localStorage.removeItem(SHELF_KEY);
+      bookmarkedIds = [];
+    }
+
+    const sbUrl = "https://heozduhefvdrbqutcigx.supabase.co";
+    const sbKey = "sb_publishable_lgKxpuF3aYr-WeBQAYLPGA_k7axljBm";
+    let token = sess.access_token;
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (sess.refresh_token && sess.expires_at && sess.expires_at - nowSec < 120) {
+      const rr = await fetch(`${sbUrl}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: { apikey: sbKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: sess.refresh_token })
+      });
+      if (rr.ok) {
+        const nd = await rr.json();
+        token = nd.access_token;
+        sess.access_token = nd.access_token;
+        sess.refresh_token = nd.refresh_token;
+        sess.expires_at = nd.expires_at || (nowSec + (nd.expires_in || 3600));
+        localStorage.setItem("bluManga_auth_session_v1", JSON.stringify(sess));
+      }
+    }
+
+    const res = await fetch(
+      `${sbUrl}/rest/v1/user_profiles?user_id=eq.${encodeURIComponent(uid)}&select=display_name,avatar_url,bookmarks,reading_history,read_chapters,shelf_status`,
+      { headers: { apikey: sbKey, Authorization: `Bearer ${token}` }, cache: "no-store" }
+    );
+    if (!res.ok) return;
+    const rows = await res.json();
+    localStorage.setItem("bluManga_synced_uid_v1", uid);
+    if (!Array.isArray(rows) || !rows[0]) return;
+    const cloud = rows[0];
+
+    // Merge bookmarks
+    if (Array.isArray(cloud.bookmarks)) {
+      const mergedBm = switchedAccount ? cloud.bookmarks : Array.from(new Set([...cloud.bookmarks, ...(Array.isArray(bookmarkedIds) ? bookmarkedIds : [])]));
+      bookmarkedIds = mergedBm;
+      localStorage.setItem(BM_KEY, JSON.stringify(mergedBm));
+    }
+
+    // Merge reading history (keep newest updatedAt per mangaId)
+    if (Array.isArray(cloud.reading_history)) {
+      const localHist = switchedAccount ? [] : getReadingHistory();
+      const byId = new Map();
+      [...cloud.reading_history, ...localHist].forEach(it => {
+        if (!it || it.mangaId == null) return;
+        const prev = byId.get(it.mangaId);
+        if (!prev || (Number(it.updatedAt) || 0) >= (Number(prev.updatedAt) || 0)) byId.set(it.mangaId, it);
+      });
+      const mergedHist = Array.from(byId.values()).sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0)).slice(0, 12);
+      localStorage.setItem(HIST_KEY, JSON.stringify(mergedHist));
+    }
+
+    // Merge read chapters map
+    if (cloud.read_chapters && typeof cloud.read_chapters === "object") {
+      const localRead = switchedAccount ? {} : getReadChaptersMap();
+      const mergedRead = { ...cloud.read_chapters };
+      Object.keys(localRead).forEach(k => {
+        const a = Array.isArray(mergedRead[k]) ? mergedRead[k] : [];
+        const b = Array.isArray(localRead[k]) ? localRead[k] : [];
+        mergedRead[k] = Array.from(new Set([...a, ...b]));
+      });
+      localStorage.setItem(READ_KEY, JSON.stringify(mergedRead));
+    }
+
+    // Merge shelf status
+    if (cloud.shelf_status && typeof cloud.shelf_status === "object") {
+      const localShelf = switchedAccount ? {} : getShelfStatusMap();
+      localStorage.setItem(SHELF_KEY, JSON.stringify({ ...cloud.shelf_status, ...localShelf }));
+    }
+
+    if (cloud.avatar_url) localStorage.setItem(BLU_AVATAR_CACHE_KEY, cloud.avatar_url);
+    if (cloud.display_name) localStorage.setItem("blu_comment_name", cloud.display_name);
+
+    // Refresh active UI on current page
+    if (typeof hydrateHeaderProfileAvatar === "function") hydrateHeaderProfileAvatar();
+    if (typeof updateBookmarkBadge === "function") updateBookmarkBadge();
+    if (typeof renderContinueReading === "function") renderContinueReading();
+    if (typeof updateDetailBookmarkUI === "function") updateDetailBookmarkUI();
+    if (typeof updateQuickReadUI === "function") updateQuickReadUI();
+    if (typeof renderShelfStatusPills === "function") renderShelfStatusPills();
+    if (typeof renderChaptersList === "function") renderChaptersList();
+  } catch (e) {}
+}
+document.addEventListener("DOMContentLoaded", pullBluCloudProfileOnLoad);

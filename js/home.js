@@ -336,6 +336,7 @@ function renderContinueReading() {
   const sec = document.getElementById("continue-sec");
   const rail = document.getElementById("continue-rail");
   if (!sec || !rail) return;
+  if (typeof isBluUserLoggedIn === "function" && !isBluUserLoggedIn()) { sec.hidden = true; return; }
   const hist = getReadingHistory();
   if (!hist.length) { sec.hidden = true; return; }
   sec.hidden = false;

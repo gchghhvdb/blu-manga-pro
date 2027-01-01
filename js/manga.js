@@ -1062,6 +1062,7 @@ function showLoginRequiredModal() {
 }
 
 function openProReader(mangaId, chNum, startPage) {
+  if (!isBluLoggedIn()) { showLoginRequiredModal(); return; }
   const m = mangaDatabase.find(x => x.id === mangaId);
   const pages = chapterPages(mangaId, chNum);
   if (!m || !pages || !pages.length) { openSamplePreview(); return; }
