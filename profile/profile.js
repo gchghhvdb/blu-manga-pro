@@ -489,7 +489,8 @@ async function pfLogout() {
     }
   } catch (e) {}
   pfSaveSession(null);
-  try { localStorage.removeItem("bluManga_avatar_v1"); } catch (e) {}
+  if (typeof clearLocalUserReadingData === "function") clearLocalUserReadingData();
+  else { try { localStorage.removeItem("bluManga_avatar_v1"); } catch (e) {} }
   pfProfile = null;
   pfView = "reading";
   pfRender();
