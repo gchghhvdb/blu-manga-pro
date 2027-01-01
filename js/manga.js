@@ -547,67 +547,6 @@ function ensureProReader() {
         direction: rtl !important;
         flex-direction: row !important;
       }
-      #pr-curl-layer {
-        display: none;
-        position: absolute;
-        inset: 0;
-        z-index: 6;
-        direction: ltr !important;
-        pointer-events: none;
-        overflow: hidden;
-      }
-      #pr-curl-old-clip {
-        position: absolute;
-        inset: 0;
-        overflow: hidden;
-        will-change: clip-path;
-      }
-      #pr-curl-old-img {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        background: #000;
-      }
-      #pr-curl-shadow {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        left: 0;
-        width: 52px;
-        background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.58) 100%);
-        will-change: transform, opacity;
-      }
-      #pr-curl-flap {
-        position: absolute;
-        top: -1%;
-        bottom: -1%;
-        left: 0;
-        overflow: hidden;
-        background: #e5e7eb;
-        box-shadow: -12px 0 28px rgba(0,0,0,.62), 6px 0 18px rgba(0,0,0,.45);
-        will-change: transform, width, opacity;
-      }
-      #pr-curl-flap-img {
-        position: absolute;
-        top: 0;
-        height: 100%;
-        object-fit: contain;
-        transform: scaleX(-1);
-        opacity: .72;
-        filter: contrast(.92) brightness(.95);
-      }
-      #pr-curl-flap-light {
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(90deg,
-          rgba(0,0,0,.42) 0%,
-          rgba(255,255,255,.52) 26%,
-          rgba(240,242,248,.22) 52%,
-          rgba(0,0,0,.12) 78%,
-          rgba(0,0,0,.55) 100%);
-      }
     `;
     document.head.appendChild(st);
   }
@@ -640,13 +579,6 @@ function ensureProReader() {
           </div>
         </div>
         <img id="reader-img" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;transition:opacity 180ms ease;" />
-        <div id="pr-curl-layer" aria-hidden="true">
-          <div id="pr-curl-old-clip"><img id="pr-curl-old-img" alt="" /></div>
-          <div id="pr-curl-shadow"></div>
-          <div id="pr-curl-flap">
-            <img id="pr-curl-flap-img" alt="" />
-            <div id="pr-curl-flap-light"></div>
-          </div>
         </div>
         <div id="reader-spread" class="pr-spread-wrap" style="display:none;">
           <img id="reader-img-left" alt="" />
@@ -710,197 +642,26 @@ function ensureProReader() {
   document.body.appendChild(o);
 
   const pg = o.querySelector("#reader-page");
-  let prCurlRaf = null;
-  let prCurlActive = false;
-
-  function prPaintCurl(progress) {
-    // progress: 0 = old page fully covering, 1 = old page completely peeled off to the right revealing new page underneath
-    const p = Math.max(0, Math.min(1, progress));
-    const W = pg.clientWidth || window.innerWidth || 360;
-    const oldClip = document.getElementById("pr-curl-old-clip");
-    const shadow = document.getElementById("pr-curl-shadow");
-    const flap = document.getElementById("pr-curl-flap");
-    const flapImg = document.getElementById("pr-curl-flap-img");
-    if (!oldClip || !shadow || !flap || !flapImg) return;
-
-    const foldX = p * W;
-    // Clip old page to the right of foldX (left side 0..foldX reveals new page underneath)
-    oldClip.style.clipPath = `inset(0 0 0 ${foldX.toFixed(1)}px)`;
-
-    // Smooth cylindrical paper curl back-flap anchored right at foldX
-    const swell = Math.sin(p * Math.PI);
-    const flapW = Math.max(0, swell * Math.min(W * 0.22, 96));
-    const tiltDeg = -swell * 1.6;
-
-    flap.style.width = `${flapW.toFixed(1)}px`;
-    flap.style.transform = `translate3d(${foldX.toFixed(1)}px, 0, 0) rotate(${tiltDeg.toFixed(2)}deg)`;
-    flap.style.opacity = swell > 0.02 ? "1" : "0";
-
-    flapImg.style.width = `${W}px`;
-    flapImg.style.left = `${(-foldX).toFixed(1)}px`;
-
-    // Soft cast shadow on the revealed new page just to the left of foldX
-    shadow.style.transform = `translate3d(${(foldX - 52).toFixed(1)}px, 0, 0)`;
-    shadow.style.opacity = (swell * 0.85).toFixed(3);
-  }
-
-  function prEndCurl() {
-    if (prCurlRaf) { cancelAnimationFrame(prCurlRaf); prCurlRaf = null; }
-    prCurlActive = false;
-    const layer = document.getElementById("pr-curl-layer");
-    if (layer) layer.style.display = "none";
-  }
-
-  function prAnimateCurl(fromP, toP, durMs, onDone) {
-    if (prCurlRaf) cancelAnimationFrame(prCurlRaf);
-    const t0 = performance.now();
-    const step = (now) => {
-      const t = Math.min(1, (now - t0) / Math.max(1, durMs));
-      // Smooth physical paper easing
-      const ease = 1 - Math.pow(1 - t, 3);
-      prPaintCurl(fromP + (toP - fromP) * ease);
-      if (t < 1) {
-        prCurlRaf = requestAnimationFrame(step);
-      } else {
-        prEndCurl();
-        if (onDone) onDone();
-      }
-    };
-    prCurlRaf = requestAnimationFrame(step);
-  }
-
-  function prBeginCurlOverlay(oldSrc) {
-    const layer = document.getElementById("pr-curl-layer");
-    const oldImg = document.getElementById("pr-curl-old-img");
-    const flapImg = document.getElementById("pr-curl-flap-img");
-    if (!layer || !oldImg || !flapImg || !oldSrc) return false;
-    oldImg.src = oldSrc;
-    flapImg.src = oldSrc;
-    layer.style.display = "block";
-    prCurlActive = true;
-    return true;
-  }
-
-  window.prFlipPage = function (dir) {
-    const step = crMode === "spread" ? 2 : 1;
-    const targetIdx = crIdx + dir * step;
-    if (crMode !== "page" || targetIdx < 0 || targetIdx >= crPages.length) {
-      crShowPage(targetIdx);
-      return;
-    }
-    const oldSrc = crPages[crIdx];
-    const newSrc = crPages[targetIdx];
-    if (!oldSrc || !newSrc) { crShowPage(targetIdx); return; }
-
-    const runCurlNow = () => {
-      if (dir > 0) {
-        if (!prBeginCurlOverlay(oldSrc)) { crShowPage(targetIdx); return; }
-        prPaintCurl(0);
-        const img = document.getElementById("reader-img");
-        if (img) img.src = newSrc;
-        prAnimateCurl(0, 1, 380, () => { crShowPage(targetIdx); });
-      } else {
-        if (!prBeginCurlOverlay(newSrc)) { crShowPage(targetIdx); return; }
-        prPaintCurl(1);
-        prAnimateCurl(1, 0, 380, () => { crShowPage(targetIdx); });
-      }
-    };
-
-    // Check if target image is already cached in memory for zero-jank curl!
-    const pre = new Image();
-    pre.src = newSrc;
-    if (pre.complete && pre.naturalWidth > 0) {
-      runCurlNow();
-    } else {
-      crShowPage(targetIdx);
-    }
-  };
-
-  let sx = 0, sy = 0, dragMode = 0, dragProgress = 0; // dragMode: 0=none, 1=next, -1=prev
-  let dragTargetIdx = -1;
-
+  let sx = 0, sy = 0;
   pg.addEventListener("touchstart", e => {
-    if (prCurlActive) prEndCurl();
     sx = e.touches[0].clientX;
     sy = e.touches[0].clientY;
-    dragMode = 0;
-    dragProgress = 0;
-    dragTargetIdx = -1;
   }, { passive: true });
-
-  pg.addEventListener("touchmove", e => {
-    if (!e.touches[0]) return;
-    const dx = e.touches[0].clientX - sx;
-    const dy = e.touches[0].clientY - sy;
-    if (!dragMode && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      const dir = dx > 0 ? 1 : -1;
-      if (crMode === "page") {
-        const nextI = crIdx + dir;
-        if (nextI >= 0 && nextI < crPages.length) {
-          dragMode = dir;
-          dragTargetIdx = nextI;
-          if (dir > 0) {
-            // Put next page underneath immediately, old page curls with finger!
-            prBeginCurlOverlay(crPages[crIdx]);
-            const img = document.getElementById("reader-img");
-            if (img) img.src = crPages[nextI];
-          } else {
-            // Previous page uncurls from right onto current page
-            prBeginCurlOverlay(crPages[nextI]);
-          }
-        }
-      }
-    }
-    if (dragMode) {
-      const W = pg.clientWidth || window.innerWidth || 360;
-      if (dragMode > 0) {
-        dragProgress = Math.max(0, Math.min(1, dx / (W * 0.78)));
-      } else {
-        dragProgress = Math.max(0, Math.min(1, 1 + dx / (W * 0.78)));
-      }
-      prPaintCurl(dragProgress);
-    }
-  }, { passive: true });
-
   pg.addEventListener("touchend", e => {
-    const dx = e.changedTouches[0].clientX - sx;
-    const dy = e.changedTouches[0].clientY - sy;
-    if (dragMode && dragTargetIdx >= 0) {
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      const step = crMode === "spread" ? 2 : 1;
+      crShowPage(crIdx + (dx > 0 ? step : -step));
       pg._swiped = true;
-      const mode = dragMode;
-      const target = dragTargetIdx;
-      dragMode = 0;
-      dragTargetIdx = -1;
-      if (mode > 0) {
-        if (dragProgress > 0.16) {
-          prAnimateCurl(dragProgress, 1, 240, () => crShowPage(target));
-        } else {
-          prAnimateCurl(dragProgress, 0, 200, () => {
-            const img = document.getElementById("reader-img");
-            if (img && crPages[crIdx]) img.src = crPages[crIdx];
-          });
-        }
-      } else {
-        if (dragProgress < 0.84) {
-          prAnimateCurl(dragProgress, 0, 240, () => crShowPage(target));
-        } else {
-          prAnimateCurl(dragProgress, 1, 200);
-        }
-      }
-      return;
-    }
-    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.35) {
-      pg._swiped = true;
-      window.prFlipPage(dx > 0 ? 1 : -1);
     }
   }, { passive: true });
-
   pg.addEventListener("click", e => {
     if (pg._swiped) { pg._swiped = false; return; }
     if (e.target.closest("button, input")) return;
     const r = pg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
-    if (x < 0.32) window.prFlipPage(1);
-    else if (x > 0.68) window.prFlipPage(-1);
+    const step = crMode === "spread" ? 2 : 1;
+    if (x < 0.32) crShowPage(crIdx + step);
+    else if (x > 0.68) crShowPage(crIdx - step);
     else prToggleHud();
   });
   o.querySelector("#reader-scroll").addEventListener("click", e => {
