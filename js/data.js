@@ -144,7 +144,7 @@ const initialMangaList = [
     "author": "ایچیرو اودا (Eiichiro Oda)",
     "magazine": "Weekly Shonen Jump",
     "year": 1997,
-    "status": "در حال انتشار (حماسه نهایی)",
+    "status": "در حال انتشار",
     "rating": 9.7,
     "chaptersCount": 1132,
     "mainGenre": "شونن",
@@ -170,7 +170,11 @@ const initialMangaList = [
         "text": "دنیاسازی ایچیرو اودا بعد از بیش از ۱۱۰۰ چپتر هنوز هم مو به تن آدم سیخ می‌کنه!",
         "spoiler": false
       }
-    ]
+    ],
+    "type": "manga",
+    "sourceName": "AW Manga",
+    "sourceLogo": "assets/sources/one-piece.webp",
+    "sourceUrl": "https://t.me/AWManga"
   },
   {
     "id": 2,
