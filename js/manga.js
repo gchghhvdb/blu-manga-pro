@@ -188,7 +188,7 @@ function toggleDetailBookmark() {
 function updateQuickReadUI() {
   const lbl = document.getElementById("d-read-label");
   if (!lbl || !currentManga) return;
-  const hist = getReadingHistory().find(x => x.mangaId === currentManga.id);
+  const hist = isBluLoggedIn() ? getReadingHistory().find(x => x.mangaId === currentManga.id) : null;
   if (hist) {
     lbl.textContent = `ادامه از چپتر ${hist.chapterNum} (${hist.pct}%)`;
   } else {
@@ -233,7 +233,6 @@ function renderChaptersList() {
   if (!box || !currentManga) return;
   updateQuickReadUI();
   renderShelfStatusPills();
-  trackAndShowMangaViews(currentManga.id);
   const cfg = MANGA_CHAPTERS[String(currentManga.id)];
   const readList = getReadChaptersMap()[currentManga.id] || [];
 
@@ -1023,6 +1022,9 @@ function openProReaderWithPages(manga, label, pages, startPage) {
   o.style.display = "flex";
   document.body.style.overflow = "hidden";
   document.getElementById("reader-title").textContent = `${manga.titleFa} — چپتر ${label}`;
+  if (!window._prHistoryPushed) {
+    try { history.pushState({ bluReader: true }, ""); window._prHistoryPushed = true; } catch (e) {}
+  }
   crApplyMode();
 }
 
@@ -1079,7 +1081,7 @@ function readerStep(dir) {
   openProReader(activeMangaId, next, 0);
 }
 
-function closeProReader() {
+function closeProReader(fromPopstate) {
   prSeqToken++;
   prPageCache.clear();
   prStopAuto();
@@ -1087,9 +1089,21 @@ function closeProReader() {
   const o = document.getElementById("reader-overlay");
   if (o) o.style.display = "none";
   document.body.style.overflow = "";
+  if (!fromPopstate && window._prHistoryPushed) {
+    window._prHistoryPushed = false;
+    try { history.back(); } catch (e) {}
+  }
   updateQuickReadUI();
   renderChaptersList();
 }
+
+window.addEventListener("popstate", () => {
+  if (window._prHistoryPushed) {
+    window._prHistoryPushed = false;
+    const o = document.getElementById("reader-overlay");
+    if (o && o.style.display !== "none") closeProReader(true);
+  }
+});
 
 document.addEventListener("keydown", e => {
   const o = document.getElementById("reader-overlay");
@@ -1223,6 +1237,7 @@ document.addEventListener("DOMContentLoaded", () => {
   renderComments();
   renderSimilar();
   renderSourcePanel();
+  trackAndShowMangaViews(activeMangaId);
 
   const tab = params.get("tab");
   if (tab === "chapters" || tab === "comments" || tab === "source") switchTab(tab);
@@ -1300,7 +1315,7 @@ function pickDetailShelfStatus(status) {
   const next = cur === status ? "" : status;
   setMangaShelfStatus(currentManga.id, next);
   renderShelfStatusPills();
-  if (typeof updateBookmarkUI === "function") updateBookmarkUI();
+  if (typeof updateDetailBookmarkUI === "function") updateDetailBookmarkUI();
   const labels = { reading: "در حال خواندن", plan: "بعداً می‌خوانم", done: "تمام‌شده" };
   showToast(next ? `در دسته «${labels[next]}» ذخیره شد ✓` : "از دسته‌بندی خارج شد");
 }

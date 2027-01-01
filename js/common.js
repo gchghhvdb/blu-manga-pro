@@ -20,6 +20,10 @@ const DB_KEY = "blueManga_db_v4";
 const BM_KEY = "blueManga_bookmarks_v1";
 const HIST_KEY = "blueManga_history_v2";
 const READ_KEY = "blueManga_readChapters_v2";
+const BLU_LOCAL_TS_KEY = "bluManga_local_updated_v1";
+function markBluLocalUpdated() {
+  try { localStorage.setItem(BLU_LOCAL_TS_KEY, String(Date.now())); } catch (e) {}
+}
 
 let mangaDatabase = [];
 let bookmarkedIds = [];
@@ -99,7 +103,8 @@ function toggleBookmark(id, ev) {
     showToast("به لیست مطالعه اضافه شد");
   }
   try { localStorage.setItem(BM_KEY, JSON.stringify(bookmarkedIds)); } catch (e) {}
-  if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync();
+  markBluLocalUpdated();
+  if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync(true);
   updateBookmarkBadge();
   if (typeof renderArchive === "function") renderArchive();
   if (typeof updateDetailBookmarkUI === "function") updateDetailBookmarkUI();
@@ -131,6 +136,7 @@ function clearLocalUserReadingData() {
     localStorage.removeItem(BLU_AVATAR_CACHE_KEY);
     localStorage.removeItem("blu_comment_name");
     localStorage.removeItem("bluManga_synced_uid_v1");
+    localStorage.removeItem(BLU_LOCAL_TS_KEY);
   } catch (e) {}
   bookmarkedIds = [];
   if (typeof updateBookmarkBadge === "function") updateBookmarkBadge();
@@ -152,7 +158,8 @@ function saveReadingProgress(mangaId, chapterNum, pageIdx, totalPages) {
         localStorage.setItem(READ_KEY, JSON.stringify(map));
       }
     }
-    if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync();
+    markBluLocalUpdated();
+    if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync(false);
   } catch (e) {}
 }
 
@@ -160,8 +167,9 @@ function removeHistoryItem(mangaId, ev) {
   if (ev) ev.stopPropagation();
   const list = getReadingHistory().filter(x => x.mangaId !== mangaId);
   try { localStorage.setItem(HIST_KEY, JSON.stringify(list)); } catch (e) {}
+  markBluLocalUpdated();
   if (typeof renderContinueReading === "function") renderContinueReading();
-  if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync();
+  if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync(true);
   showToast("از ادامه مطالعه حذف شد");
 }
 
@@ -498,7 +506,8 @@ function setMangaShelfStatus(mangaId, status) {
     }
   }
   try { localStorage.setItem(SHELF_KEY, JSON.stringify(map)); } catch (e) {}
-  if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync();
+  markBluLocalUpdated();
+  if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync(true);
   return map;
 }
 
@@ -530,16 +539,17 @@ function hydrateHeaderProfileAvatar() {
 document.addEventListener("DOMContentLoaded", hydrateHeaderProfileAvatar);
 
 
-/* ---------- v56: Instant Background Cloud Sync to Member Profile (Supabase) ---------- */
+/* ---------- v71: Deletion-Safe Instant Cloud Sync & Account-Isolated Pull (Supabase) ---------- */
 let _bluSyncTimer = null;
-function scheduleBluCloudSync() {
+function scheduleBluCloudSync(immediate) {
   if (_bluSyncTimer) clearTimeout(_bluSyncTimer);
+  const delay = immediate ? 80 : 1000;
   _bluSyncTimer = setTimeout(async () => {
     try {
       const raw = localStorage.getItem("bluManga_auth_session_v1");
       if (!raw) return;
       const sess = JSON.parse(raw);
-      if (!sess || !sess.user || !sess.access_token) return;
+      if (!sess || !sess.user || !sess.user.id || !sess.access_token) return;
 
       const sbUrl = "https://heozduhefvdrbqutcigx.supabase.co";
       const sbKey = "sb_publishable_lgKxpuF3aYr-WeBQAYLPGA_k7axljBm";
@@ -561,21 +571,23 @@ function scheduleBluCloudSync() {
         }
       }
 
+      const nowIso = new Date().toISOString();
       const payload = {
         user_id: sess.user.id,
         bookmarks: Array.isArray(bookmarkedIds) ? bookmarkedIds : [],
         reading_history: getReadingHistory(),
         read_chapters: getReadChaptersMap(),
         shelf_status: getShelfStatusMap(),
-        updated_at: new Date().toISOString()
+        updated_at: nowIso
       };
       const savedName = localStorage.getItem("blu_comment_name");
       if (savedName) payload.display_name = savedName;
       const savedAv = localStorage.getItem("bluManga_avatar_v1");
       if (savedAv) payload.avatar_url = savedAv;
 
-      await fetch(`${sbUrl}/rest/v1/user_profiles?on_conflict=user_id`, {
+      const res = await fetch(`${sbUrl}/rest/v1/user_profiles?on_conflict=user_id`, {
         method: "POST",
+        keepalive: true,
         headers: {
           apikey: sbKey,
           Authorization: `Bearer ${token}`,
@@ -584,14 +596,18 @@ function scheduleBluCloudSync() {
         },
         body: JSON.stringify(payload)
       });
+      if (res.ok) {
+        localStorage.setItem("bluManga_synced_uid_v1", String(sess.user.id));
+        localStorage.setItem(BLU_LOCAL_TS_KEY, String(Date.parse(nowIso)));
+      }
     } catch (e) {}
-  }, 1200);
+  }, delay);
 }
 
-
-/* ---------- v70: Auto Pull Cloud Reading History & Profile on Every Page ---------- */
 async function pullBluCloudProfileOnLoad() {
   try {
+    // profile.js handles its own full profile sync on /profile
+    if (/\/profile(?:\.html)?$/i.test(location.pathname)) return;
     const raw = localStorage.getItem("bluManga_auth_session_v1");
     if (!raw) return;
     const sess = JSON.parse(raw);
@@ -599,12 +615,13 @@ async function pullBluCloudProfileOnLoad() {
 
     const uid = String(sess.user.id);
     const prevUid = localStorage.getItem("bluManga_synced_uid_v1") || "";
-    const switchedAccount = Boolean(prevUid && prevUid !== uid);
+    const switchedAccount = !prevUid || prevUid !== uid;
     if (switchedAccount) {
       localStorage.removeItem(HIST_KEY);
       localStorage.removeItem(READ_KEY);
       localStorage.removeItem(BM_KEY);
       localStorage.removeItem(SHELF_KEY);
+      localStorage.removeItem(BLU_LOCAL_TS_KEY);
       bookmarkedIds = [];
     }
 
@@ -629,7 +646,7 @@ async function pullBluCloudProfileOnLoad() {
     }
 
     const res = await fetch(
-      `${sbUrl}/rest/v1/user_profiles?user_id=eq.${encodeURIComponent(uid)}&select=display_name,avatar_url,bookmarks,reading_history,read_chapters,shelf_status`,
+      `${sbUrl}/rest/v1/user_profiles?user_id=eq.${encodeURIComponent(uid)}&select=display_name,avatar_url,bookmarks,reading_history,read_chapters,shelf_status,updated_at`,
       { headers: { apikey: sbKey, Authorization: `Bearer ${token}` }, cache: "no-store" }
     );
     if (!res.ok) return;
@@ -638,48 +655,33 @@ async function pullBluCloudProfileOnLoad() {
     if (!Array.isArray(rows) || !rows[0]) return;
     const cloud = rows[0];
 
-    // Merge bookmarks
-    if (Array.isArray(cloud.bookmarks)) {
-      const mergedBm = switchedAccount ? cloud.bookmarks : Array.from(new Set([...cloud.bookmarks, ...(Array.isArray(bookmarkedIds) ? bookmarkedIds : [])]));
-      bookmarkedIds = mergedBm;
-      localStorage.setItem(BM_KEY, JSON.stringify(mergedBm));
-    }
+    const cloudTs = Date.parse(cloud.updated_at || "") || 0;
+    const localTs = switchedAccount ? 0 : (Number(localStorage.getItem(BLU_LOCAL_TS_KEY) || 0));
 
-    // Merge reading history (keep newest updatedAt per mangaId)
-    if (Array.isArray(cloud.reading_history)) {
-      const localHist = switchedAccount ? [] : getReadingHistory();
-      const byId = new Map();
-      [...cloud.reading_history, ...localHist].forEach(it => {
-        if (!it || it.mangaId == null) return;
-        const prev = byId.get(it.mangaId);
-        if (!prev || (Number(it.updatedAt) || 0) >= (Number(prev.updatedAt) || 0)) byId.set(it.mangaId, it);
-      });
-      const mergedHist = Array.from(byId.values()).sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0)).slice(0, 12);
-      localStorage.setItem(HIST_KEY, JSON.stringify(mergedHist));
-    }
-
-    // Merge read chapters map
-    if (cloud.read_chapters && typeof cloud.read_chapters === "object") {
-      const localRead = switchedAccount ? {} : getReadChaptersMap();
-      const mergedRead = { ...cloud.read_chapters };
-      Object.keys(localRead).forEach(k => {
-        const a = Array.isArray(mergedRead[k]) ? mergedRead[k] : [];
-        const b = Array.isArray(localRead[k]) ? localRead[k] : [];
-        mergedRead[k] = Array.from(new Set([...a, ...b]));
-      });
-      localStorage.setItem(READ_KEY, JSON.stringify(mergedRead));
-    }
-
-    // Merge shelf status
-    if (cloud.shelf_status && typeof cloud.shelf_status === "object") {
-      const localShelf = switchedAccount ? {} : getShelfStatusMap();
-      localStorage.setItem(SHELF_KEY, JSON.stringify({ ...cloud.shelf_status, ...localShelf }));
+    if (!switchedAccount && localTs > cloudTs + 500) {
+      // Local state is strictly newer (e.g. user deleted/changed right before reload): push local to cloud
+      scheduleBluCloudSync(true);
+    } else {
+      // Cloud state is authoritative (respects deletions across devices!)
+      if (Array.isArray(cloud.bookmarks)) {
+        bookmarkedIds = cloud.bookmarks.slice();
+        localStorage.setItem(BM_KEY, JSON.stringify(bookmarkedIds));
+      }
+      if (Array.isArray(cloud.reading_history)) {
+        localStorage.setItem(HIST_KEY, JSON.stringify(cloud.reading_history.slice(0, 12)));
+      }
+      if (cloud.read_chapters && typeof cloud.read_chapters === "object") {
+        localStorage.setItem(READ_KEY, JSON.stringify(cloud.read_chapters));
+      }
+      if (cloud.shelf_status && typeof cloud.shelf_status === "object") {
+        localStorage.setItem(SHELF_KEY, JSON.stringify(cloud.shelf_status));
+      }
+      if (cloudTs) localStorage.setItem(BLU_LOCAL_TS_KEY, String(cloudTs));
     }
 
     if (cloud.avatar_url) localStorage.setItem(BLU_AVATAR_CACHE_KEY, cloud.avatar_url);
     if (cloud.display_name) localStorage.setItem("blu_comment_name", cloud.display_name);
 
-    // Refresh active UI on current page
     if (typeof hydrateHeaderProfileAvatar === "function") hydrateHeaderProfileAvatar();
     if (typeof updateBookmarkBadge === "function") updateBookmarkBadge();
     if (typeof renderContinueReading === "function") renderContinueReading();
