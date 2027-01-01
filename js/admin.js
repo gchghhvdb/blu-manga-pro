@@ -18,6 +18,7 @@ function getGhConfig() {
   return {
     owner: (document.getElementById("gh-owner")?.value || "gchghhvdb").trim(),
     repo: (document.getElementById("gh-repo")?.value || "blu-manga-pro").trim(),
+    chRepo: (document.getElementById("gh-ch-repo")?.value || "").trim(),
     token: (document.getElementById("gh-token")?.value || "").trim()
   };
 }
@@ -28,9 +29,10 @@ function loadSavedGhConfig() {
     if (saved) {
       if (saved.owner) document.getElementById("gh-owner").value = saved.owner;
       if (saved.repo) document.getElementById("gh-repo").value = saved.repo;
+      if (saved.chRepo && document.getElementById("gh-ch-repo")) document.getElementById("gh-ch-repo").value = saved.chRepo;
       if (saved.token) {
         document.getElementById("gh-token").value = saved.token;
-        setGhStatus(true, `${saved.owner}/${saved.repo}`);
+        setGhStatus(true, saved.chRepo && saved.chRepo !== saved.repo ? `${saved.repo} + ${saved.chRepo}` : `${saved.owner}/${saved.repo}`);
         document.getElementById("gh-settings-body").style.display = "none";
       }
     }
@@ -70,14 +72,26 @@ async function saveAndTestGithub() {
       showToast("توکن فقط خواندنی است؛ دسترسی Contents: Read & Write لازم است");
       return;
     }
+    if (cfg.chRepo && cfg.chRepo !== cfg.repo) {
+      const r2 = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.chRepo}`, {
+        headers: { Authorization: `Bearer ${cfg.token}`, Accept: "application/vnd.github+json" }
+      });
+      if (!r2.ok) throw new Error(`ریپازیتوری انبار (${cfg.chRepo}) پیدا نشد یا توکن به آن دسترسی ندارد (کد ${r2.status})`);
+      const d2 = await r2.json();
+      if (d2.permissions && d2.permissions.push === false) {
+        showToast(`توکن دسترسی نوشتن روی ${cfg.chRepo} ندارد!`);
+        return;
+      }
+    }
     localStorage.setItem(GH_STORAGE_KEY, JSON.stringify(cfg));
-    setGhStatus(true, `${cfg.owner}/${cfg.repo}`);
+    setGhStatus(true, cfg.chRepo && cfg.chRepo !== cfg.repo ? `${cfg.repo} + ${cfg.chRepo}` : `${cfg.owner}/${cfg.repo}`);
     document.getElementById("gh-settings-body").style.display = "none";
     showToast("اتصال به گیت‌هاب با موفقیت برقرار شد!");
+    if (typeof populateStorageRepoDropdown === "function") populateStorageRepoDropdown().then(refreshRepoStorage);
     loadChaptersRegistry(true);
   } catch (err) {
     setGhStatus(false, "");
-    showToast("اتصال ناموفق بود؛ توکن یا نام ریپازیتوری را چک کن");
+    showToast(err.message || "اتصال ناموفق بود؛ توکن یا نام ریپازیتوری را چک کن");
   }
 }
 
@@ -528,7 +542,14 @@ async function uploadChapterToGithub() {
     const blobItems = new Array(totalPages);
     let completed = 0;
 
-    // Upload blobs in parallel batches of 3 (fast + zero workflow triggers yet!)
+    const useExternalChRepo = Boolean(cfg.chRepo && cfg.chRepo !== cfg.repo);
+    const chCfg = useExternalChRepo ? { owner: cfg.owner, repo: cfg.chRepo, token: cfg.token } : cfg;
+    let chBranch = "main";
+    if (useExternalChRepo) {
+      const chRepoInfo = await ghApi(chCfg, "GET", "");
+      chBranch = chRepoInfo.default_branch || "main";
+    }
+
     const CONCURRENCY = 8;
     let nextIdx = 0;
     async function worker() {
@@ -537,21 +558,21 @@ async function uploadChapterToGithub() {
         const pageNumStr = String(i + 1).padStart(3, "0");
         const { base64, ext } = await fileToBase64(selectedPages[i].file, convertWebp);
         const relPath = `chapters/${slug}/${chNum}/${pageNumStr}.${ext}`;
-        const sha = await ghCreateBlob(cfg, base64);
-        uploadedPaths[i] = relPath;
+        const sha = await ghCreateBlob(chCfg, base64);
+        uploadedPaths[i] = useExternalChRepo
+          ? `https://cdn.jsdelivr.net/gh/${cfg.owner}/${cfg.chRepo}@${chBranch}/${relPath}`
+          : relPath;
         blobItems[i] = { path: relPath, sha };
         completed++;
         setProgress(
           true,
-          `آپلود صفحه ${completed} از ${totalPages} (بدون ران اضافه)...`,
+          `آپلود صفحه ${completed} از ${totalPages}${useExternalChRepo ? ` در ${cfg.chRepo}` : ""}...`,
           5 + (completed / totalPages) * 85
         );
       }
     }
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, totalPages) }, () => worker()));
 
-    // Prepare updated data/chapters.json blob
-    setProgress(true, "در حال ثبت نهایی همه صفحات در یک کامیت واحد...", 94);
     const idKey = String(m.id);
     if (!chaptersDb[idKey]) chaptersDb[idKey] = { slug, titles: {}, chapters: {} };
     chaptersDb[idKey].slug = slug;
@@ -564,15 +585,18 @@ async function uploadChapterToGithub() {
     chaptersDb[idKey].updatedAt = nowTs;
     chaptersDb[idKey].chapters[chNum] = uploadedPaths;
 
-    const jsonBlobSha = await ghCreateBlob(cfg, utf8ToBase64(JSON.stringify(chaptersDb, null, 2)));
-    blobItems.push({ path: "data/chapters.json", sha: jsonBlobSha });
-
-    // Commit ALL pages + chapters.json together in ONE atomic commit -> 1 Pages build!
-    await ghCommitMultipleFiles(
-      cfg,
-      blobItems,
-      `Add ${slug} chapter ${chNum} (${totalPages} pages)`
-    );
+    if (useExternalChRepo) {
+      setProgress(true, `ثبت صفحات در ریپازیتوری انبار (${cfg.chRepo})...`, 92);
+      await ghCommitMultipleFiles(chCfg, blobItems, `Add ${slug} chapter ${chNum} (${totalPages} pages)`);
+      setProgress(true, "به‌روزرسانی فهرست چپترها در سایت اصلی...", 96);
+      const jsonBlobSha = await ghCreateBlob(cfg, utf8ToBase64(JSON.stringify(chaptersDb, null, 2)));
+      await ghCommitMultipleFiles(cfg, [{ path: "data/chapters.json", sha: jsonBlobSha }], `Register ${slug} chapter ${chNum} via ${cfg.chRepo}`);
+    } else {
+      setProgress(true, "در حال ثبت نهایی همه صفحات در یک کامیت واحد...", 94);
+      const jsonBlobSha = await ghCreateBlob(cfg, utf8ToBase64(JSON.stringify(chaptersDb, null, 2)));
+      blobItems.push({ path: "data/chapters.json", sha: jsonBlobSha });
+      await ghCommitMultipleFiles(cfg, blobItems, `Add ${slug} chapter ${chNum} (${totalPages} pages)`);
+    }
 
     setProgress(true, `همه ${totalPages} صفحه چپتر ${chNum} با فقط ۱ بار بیلد منتشر شد!`, 100);
     showToast("چپتر با موفقیت و در یک کامیت واحد ثبت شد!");
@@ -778,6 +802,14 @@ async function uploadBatchChaptersToGithub() {
     setBatchProgress(true, "در حال دریافت آخرین نسخه chapters.json...", 2);
     await loadChaptersRegistry(true);
 
+    const useExternalChRepo = Boolean(cfg.chRepo && cfg.chRepo !== cfg.repo);
+    const chCfg = useExternalChRepo ? { owner: cfg.owner, repo: cfg.chRepo, token: cfg.token } : cfg;
+    let chBranch = "main";
+    if (useExternalChRepo) {
+      const chRepoInfo = await ghApi(chCfg, "GET", "");
+      chBranch = chRepoInfo.default_branch || "main";
+    }
+
     const idKey = String(m.id);
     if (!chaptersDb[idKey]) chaptersDb[idKey] = { slug, titles: {}, chapters: {} };
     chaptersDb[idKey].slug = slug;
@@ -809,8 +841,10 @@ async function uploadBatchChaptersToGithub() {
           const pageNumStr = String(i + 1).padStart(3, "0");
           const { base64, ext } = await fileToBase64(pageFiles[i], convertWebp);
           const relPath = `chapters/${slug}/${chNum}/${pageNumStr}.${ext}`;
-          const sha = await ghCreateBlob(cfg, base64);
-          chPaths[i] = relPath;
+          const sha = await ghCreateBlob(chCfg, base64);
+          chPaths[i] = useExternalChRepo
+            ? `https://cdn.jsdelivr.net/gh/${cfg.owner}/${cfg.chRepo}@${chBranch}/${relPath}`
+            : relPath;
           allBlobItems.push({ path: relPath, sha });
           donePages++;
           setBatchProgress(
@@ -832,15 +866,30 @@ async function uploadBatchChaptersToGithub() {
 
     if (!uploadedChNums.length) throw new Error("هیچ صفحه‌ای در فایل‌های انتخاب‌شده پیدا نشد");
 
-    setBatchProgress(true, `ثبت نهایی همه ${uploadedChNums.length} چپتر در یک کامیت واحد...`, 95);
-    const jsonBlobSha = await ghCreateBlob(cfg, utf8ToBase64(JSON.stringify(chaptersDb, null, 2)));
-    allBlobItems.push({ path: "data/chapters.json", sha: jsonBlobSha });
-
-    await ghCommitMultipleFiles(
-      cfg,
-      allBlobItems,
-      `Batch add ${slug} chapters ${uploadedChNums[0]}-${uploadedChNums[uploadedChNums.length - 1]} (${uploadedChNums.length} chapters)`
-    );
+    if (useExternalChRepo) {
+      setBatchProgress(true, `ثبت ${uploadedChNums.length} چپتر در ریپازیتوری انبار (${cfg.chRepo})...`, 93);
+      await ghCommitMultipleFiles(
+        chCfg,
+        allBlobItems,
+        `Batch add ${slug} chapters ${uploadedChNums[0]}-${uploadedChNums[uploadedChNums.length - 1]} (${uploadedChNums.length} chapters)`
+      );
+      setBatchProgress(true, "به‌روزرسانی فهرست چپترها در سایت اصلی...", 97);
+      const jsonBlobSha = await ghCreateBlob(cfg, utf8ToBase64(JSON.stringify(chaptersDb, null, 2)));
+      await ghCommitMultipleFiles(
+        cfg,
+        [{ path: "data/chapters.json", sha: jsonBlobSha }],
+        `Register ${slug} chapters ${uploadedChNums[0]}-${uploadedChNums[uploadedChNums.length - 1]} via ${cfg.chRepo}`
+      );
+    } else {
+      setBatchProgress(true, `ثبت نهایی همه ${uploadedChNums.length} چپتر در یک کامیت واحد...`, 95);
+      const jsonBlobSha = await ghCreateBlob(cfg, utf8ToBase64(JSON.stringify(chaptersDb, null, 2)));
+      allBlobItems.push({ path: "data/chapters.json", sha: jsonBlobSha });
+      await ghCommitMultipleFiles(
+        cfg,
+        allBlobItems,
+        `Batch add ${slug} chapters ${uploadedChNums[0]}-${uploadedChNums[uploadedChNums.length - 1]} (${uploadedChNums.length} chapters)`
+      );
+    }
 
     const lastNum = Number(uploadedChNums[uploadedChNums.length - 1]);
     if (!isNaN(lastNum)) {
@@ -1739,7 +1788,8 @@ async function refreshRepoStorage() {
   if (!txt) return;
   try {
     const owner = (document.getElementById("gh-owner")?.value || "gchghhvdb").trim();
-    const repo = (document.getElementById("gh-repo")?.value || "blu-manga-pro").trim();
+    const chRepoVal = (document.getElementById("gh-ch-repo")?.value || "").trim();
+    const repo = chRepoVal || (document.getElementById("gh-repo")?.value || "blu-manga-pro").trim();
     const token = (document.getElementById("gh-token")?.value || "").trim();
     const headers = { Accept: "application/vnd.github+json" };
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -1751,9 +1801,10 @@ async function refreshRepoStorage() {
     const info = await res.json();
     const kb = Number(info.size) || 0;
     const mb = kb / 1024;
-    const limitMb = 1000;
+    const isStorageRepo = Boolean(chRepoVal && chRepoVal !== (document.getElementById("gh-repo")?.value || "blu-manga-pro").trim());
+    const limitMb = isStorageRepo ? 5000 : 1000;
     const pct = Math.min(100, Math.round((mb / limitMb) * 100));
-    txt.textContent = `${mb.toFixed(1)} MB / 1000 MB`;
+    txt.textContent = `${repo}: ${mb.toFixed(1)} MB / ${limitMb} MB`;
     if (pctEl) pctEl.textContent = `${pct}%`;
     if (fill) {
       fill.style.width = `${Math.max(2, pct)}%`;
@@ -1775,4 +1826,78 @@ async function refreshRepoStorage() {
 
 document.addEventListener("DOMContentLoaded", () => {
   setTimeout(refreshRepoStorage, 300);
+});
+
+
+/* ==========================================================================
+   v55: Auto-Populated Storage Repo Dropdown & Instant Storage Meter Switching
+   ========================================================================== */
+async function populateStorageRepoDropdown() {
+  const sel = document.getElementById("adm-storage-select");
+  if (!sel) return;
+  const owner = (document.getElementById("gh-owner")?.value || "gchghhvdb").trim();
+  const mainRepo = (document.getElementById("gh-repo")?.value || "blu-manga-pro").trim();
+  const curChRepo = (document.getElementById("gh-ch-repo")?.value || "").trim();
+  const token = (document.getElementById("gh-token")?.value || "").trim();
+
+  try {
+    const headers = { Accept: "application/vnd.github+json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`https://api.github.com/users/${owner}/repos?per_page=100&sort=updated&t=${Date.now()}`, {
+      headers,
+      cache: "no-store"
+    });
+    if (res.ok) {
+      const repos = await res.json();
+      if (Array.isArray(repos) && repos.length) {
+        const names = repos.map(r => r.name).filter(Boolean);
+        // Put main repo first, then blu-chapters-* repos, then any others
+        const others = names.filter(n => n !== mainRepo).sort((a, b) => {
+          const ac = /chapter/i.test(a) ? 0 : 1;
+          const bc = /chapter/i.test(b) ? 0 : 1;
+          return ac !== bc ? ac - bc : a.localeCompare(b);
+        });
+        sel.innerHTML = `<option value="">${mainRepo} (ریپازیتوری اصلی — ۱ گیگ)</option>` +
+          others.map(n => `<option value="${n}">${n} (انبار ۵ گیگ)</option>`).join("");
+      }
+    }
+  } catch (e) {}
+
+  // Ensure current saved value exists & is selected
+  if (curChRepo && curChRepo !== mainRepo) {
+    if (!Array.from(sel.options).some(o => o.value === curChRepo)) {
+      const opt = document.createElement("option");
+      opt.value = curChRepo;
+      opt.textContent = `${curChRepo} (انبار ۵ گیگ)`;
+      sel.appendChild(opt);
+    }
+    sel.value = curChRepo;
+  } else {
+    sel.value = "";
+  }
+}
+
+function onStorageRepoSelectChange() {
+  const sel = document.getElementById("adm-storage-select");
+  const chInput = document.getElementById("gh-ch-repo");
+  if (!sel) return;
+  const val = sel.value.trim();
+  if (chInput) chInput.value = val;
+
+  // Persist immediately in saved GitHub config
+  const cfg = getGhConfig();
+  cfg.chRepo = val;
+  if (cfg.token) {
+    try { localStorage.setItem(GH_STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
+    setGhStatus(true, val && val !== cfg.repo ? `${cfg.repo} + ${val}` : `${cfg.owner}/${cfg.repo}`);
+  }
+  refreshRepoStorage();
+  showToast(val ? `انبار فعال: ${val} (۵ گیگابایت)` : `انبار فعال: ${cfg.repo} (اصلی)`);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  setTimeout(async () => {
+    await populateStorageRepoDropdown();
+    refreshRepoStorage();
+  }, 350);
 });
