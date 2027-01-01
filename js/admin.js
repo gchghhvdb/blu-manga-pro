@@ -1301,6 +1301,8 @@ async function uploadBackgroundToGithub() {
 
 /* ---------- Manage Manga Catalog (Add New Manga + Delete Manga directly in js/data.js) ---------- */
 let newMangaCoverFile = null;
+let newMangaSourceFile = null;
+let removeExistingSourceLogo = false;
 let editingMangaId = null;
 
 function startEditManga(mangaId) {
@@ -1330,6 +1332,28 @@ function startEditManga(mangaId) {
   document.getElementById("new-mg-rating").value = m.rating || 9.0;
   document.getElementById("new-mg-syn").value = m.synopsis || "";
   document.getElementById("new-mg-quote").value = m.quote || "";
+  newMangaSourceFile = null;
+  removeExistingSourceLogo = false;
+  const sNameEl = document.getElementById("new-mg-source-name");
+  if (sNameEl) sNameEl.value = m.sourceName || "";
+  const sUrlEl = document.getElementById("new-mg-source-url");
+  if (sUrlEl) sUrlEl.value = m.sourceUrl || "";
+  const sInp = document.getElementById("new-mg-source-input");
+  if (sInp) sInp.value = "";
+  const sPrev = document.getElementById("new-mg-source-prev");
+  const sIcon = document.getElementById("new-mg-source-icon");
+  const sClr = document.getElementById("btn-clear-source-logo");
+  if (m.sourceLogo && sPrev && sIcon) {
+    sPrev.src = m.sourceLogo + (m.sourceLogo.includes("?") ? "&" : "?") + "t=" + Date.now();
+    sPrev.style.display = "block";
+    sIcon.style.display = "none";
+    if (sClr) sClr.style.display = "inline-flex";
+  } else if (sPrev && sIcon) {
+    sPrev.style.display = "none";
+    sPrev.removeAttribute("src");
+    sIcon.style.display = "block";
+    if (sClr) sClr.style.display = "none";
+  }
 
   document.getElementById("mg-form-badge").textContent = "✎";
   document.getElementById("mg-form-title").textContent = `ویرایش اثر: ${m.titleFa}`;
@@ -1341,7 +1365,13 @@ function startEditManga(mangaId) {
 function cancelEditManga() {
   editingMangaId = null;
   newMangaCoverFile = null;
-  ["new-mg-fa", "new-mg-en", "new-mg-jp", "new-mg-author", "new-mg-syn", "new-mg-quote"].forEach(id => {
+  newMangaSourceFile = null;
+  removeExistingSourceLogo = false;
+  const sInpC = document.getElementById("new-mg-source-input"); if (sInpC) sInpC.value = "";
+  const sPrevC = document.getElementById("new-mg-source-prev"); if (sPrevC) { sPrevC.style.display = "none"; sPrevC.removeAttribute("src"); }
+  const sIconC = document.getElementById("new-mg-source-icon"); if (sIconC) sIconC.style.display = "block";
+  const sClrC = document.getElementById("btn-clear-source-logo"); if (sClrC) sClrC.style.display = "none";
+  ["new-mg-fa", "new-mg-en", "new-mg-jp", "new-mg-author", "new-mg-syn", "new-mg-quote", "new-mg-source-name", "new-mg-source-url"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = "";
   });
@@ -1368,6 +1398,53 @@ function handleNewMangaCover(fileList) {
   prev.src = URL.createObjectURL(f);
   prev.style.display = "block";
   icon.style.display = "none";
+}
+
+function handleNewMangaSourceLogo(fileList) {
+  if (!fileList || !fileList.length) return;
+  const f = fileList[0];
+  if (!f.type.startsWith("image/")) return;
+  newMangaSourceFile = f;
+  removeExistingSourceLogo = false;
+  const prev = document.getElementById("new-mg-source-prev");
+  const icon = document.getElementById("new-mg-source-icon");
+  const clr = document.getElementById("btn-clear-source-logo");
+  if (prev) { prev.src = URL.createObjectURL(f); prev.style.display = "block"; }
+  if (icon) icon.style.display = "none";
+  if (clr) clr.style.display = "inline-flex";
+}
+
+function clearNewMangaSourceLogo() {
+  newMangaSourceFile = null;
+  removeExistingSourceLogo = true;
+  const inp = document.getElementById("new-mg-source-input"); if (inp) inp.value = "";
+  const prev = document.getElementById("new-mg-source-prev"); if (prev) { prev.style.display = "none"; prev.removeAttribute("src"); }
+  const icon = document.getElementById("new-mg-source-icon"); if (icon) icon.style.display = "block";
+  const clr = document.getElementById("btn-clear-source-logo"); if (clr) clr.style.display = "none";
+}
+
+function resizeSquareWebp(file, size, quality) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const u = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(u);
+      const iw = img.naturalWidth || img.width;
+      const ih = img.naturalHeight || img.height;
+      const side = Math.min(iw, ih);
+      const sx = Math.round((iw - side) / 2);
+      const sy = Math.round((ih - side) / 2);
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      const webp = canvas.toDataURL("image/webp", quality);
+      if (webp.startsWith("data:image/webp")) resolve({ base64: webp.split(",")[1], ext: "webp" });
+      else resolve({ base64: canvas.toDataURL("image/jpeg", 0.88).split(",")[1], ext: "jpg" });
+    };
+    img.onerror = e => { URL.revokeObjectURL(u); reject(e); };
+    img.src = u;
+  });
 }
 
 function setMgProgress(visible, text, pct) {
@@ -1523,6 +1600,17 @@ async function addNewMangaToGithub() {
       filesToCommit.push({ path: `assets/thumbs/${slug}.${thumbCov.ext}`, sha: thSha });
     }
 
+    let sourceLogoPath = removeExistingSourceLogo ? "" : ((existing && existing.sourceLogo) || "");
+    if (newMangaSourceFile) {
+      setMgProgress(true, "تبدیل و آپلود عکس منبع ترجمه...", 62);
+      const srcImg = await resizeSquareWebp(newMangaSourceFile, 256, 0.86);
+      sourceLogoPath = `assets/sources/${slug}.${srcImg.ext}`;
+      const srcSha = await ghCreateBlob(cfg, srcImg.base64);
+      filesToCommit.push({ path: sourceLogoPath, sha: srcSha });
+    }
+    const sourceNameVal = (document.getElementById("new-mg-source-name")?.value || "").trim();
+    const sourceUrlVal = (document.getElementById("new-mg-source-url")?.value || "").trim();
+
     const genre = document.getElementById("new-mg-genre").value;
     const workTypeVal = document.getElementById("new-mg-type")?.value || "manga";
     const entryObj = {
@@ -1544,7 +1632,10 @@ async function addNewMangaToGithub() {
       synopsis: (document.getElementById("new-mg-syn").value || "").trim() || "داستان این اثر به‌زودی تکمیل می‌شود.",
       quote: (document.getElementById("new-mg-quote").value || "").trim() || "«آغاز یک ماجراجویی تازه...»",
       samplePages: (existing && existing.samplePages) || ["panel_1_1.jpg", "panel_1_2.jpg", "panel_1_3.jpg"],
-      comments: (existing && existing.comments) || []
+      comments: (existing && existing.comments) || [],
+      sourceName: sourceNameVal,
+      sourceLogo: sourceLogoPath,
+      sourceUrl: sourceUrlVal
     };
 
     const updatedList = existing

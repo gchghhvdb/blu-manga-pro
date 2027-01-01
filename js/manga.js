@@ -431,6 +431,52 @@ async function submitComment() {
   }
 }
 
+
+/* ---------- Source / Translation Credit Panel ---------- */
+function renderSourcePanel() {
+  const box = document.getElementById("source-box");
+  if (!box || !currentManga) return;
+  const name = String(currentManga.sourceName || "").trim();
+  const logo = String(currentManga.sourceLogo || "").trim();
+  const url = String(currentManga.sourceUrl || "").trim();
+
+  if (!name && !logo) {
+    box.style.cssText = "padding:28px 20px;border-radius:var(--radius-lg);background:var(--bg-surface);border:1px solid var(--border-subtle);text-align:center;color:var(--text-secondary);font-size:.86rem;";
+    box.innerHTML = "منبع ترجمه این اثر هنوز ثبت نشده است.";
+    return;
+  }
+
+  const safeName = escHtml(name || "منبع ترجمه");
+  const safeLogo = logo ? (logo.startsWith("http") || logo.startsWith("data:") ? logo : logo + "?v=66") : "";
+  const safeUrl = /^https?:\/\//i.test(url) ? url : "";
+
+  box.style.cssText = "padding:0;background:transparent;border:0;";
+  box.innerHTML = `
+    <div class="source-card">
+      <div class="source-avatar-wrap">
+        <div class="source-avatar-glow" aria-hidden="true"></div>
+        <div class="source-avatar-ring" aria-hidden="true"></div>
+        <div class="source-avatar-inner">
+          ${safeLogo
+            ? `<img src="${escHtml(safeLogo)}" alt="${safeName}" loading="lazy" />`
+            : `<i class="fa-solid fa-language" style="font-size:2rem;color:var(--work-accent-soft,#93c5fd);"></i>`
+          }
+        </div>
+      </div>
+      <span class="source-badge">
+        <i class="fa-solid fa-certificate" aria-hidden="true"></i>
+        <span>ترجمه شده توسط</span>
+      </span>
+      <div class="source-name">${safeName}</div>
+      <p class="source-desc">ترجمه و انتشار این اثر توسط <strong>${safeName}</strong> انجام شده است.</p>
+      ${safeUrl ? `
+        <a href="${escHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="source-link-btn">
+          <span>مشاهده کانال / منبع</span>
+          <i class="fa-solid fa-arrow-up-left-from-square" aria-hidden="true"></i>
+        </a>` : ""}
+    </div>`;
+}
+
 /* ---------- Similar Manga ---------- */
 function renderSimilar() {
   const rail = document.getElementById("similar-rail");
@@ -1149,9 +1195,10 @@ document.addEventListener("DOMContentLoaded", () => {
   updateDetailBookmarkUI();
   renderComments();
   renderSimilar();
+  renderSourcePanel();
 
   const tab = params.get("tab");
-  if (tab === "chapters" || tab === "comments") switchTab(tab);
+  if (tab === "chapters" || tab === "comments" || tab === "source") switchTab(tab);
 
   fetch("data/chapters.json?t=" + Date.now())
     .then(r => r.ok ? r.json() : {})
