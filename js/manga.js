@@ -459,7 +459,74 @@ function renderSimilar() {
 /* ---------- Pro 3-Mode Fullscreen Manga Reader ---------- */
 const crBtn = "padding:7px 12px;border-radius:12px;background:color-mix(in srgb,var(--work-accent,#2563eb) 22%,rgba(15,23,42,.58));border:1px solid var(--work-accent-border,rgba(147,197,253,.38));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 6px 16px rgba(0,0,0,.28);color:#f8fafc;font-size:12px;font-weight:800;display:inline-flex;align-items:center;gap:6px;cursor:pointer;";
 
+let prSeqToken = 0;
+
+async function prRunSequentialLoad(startIdx, token) {
+  const box = document.getElementById("reader-pages");
+  if (!box) return;
+  const slots = Array.from(box.children);
+  const total = slots.length;
+  if (!total) return;
+
+  const order = [];
+  const start = Math.max(0, Math.min(total - 1, startIdx || 0));
+  for (let i = start; i < total; i++) order.push(i);
+  for (let i = start - 1; i >= 0; i--) order.push(i);
+
+  for (const idx of order) {
+    if (token !== prSeqToken) return;
+    const slot = slots[idx];
+    if (!slot || slot.dataset.loaded === "1") continue;
+    const img = slot.querySelector("img");
+    const lbl = slot.querySelector(".pr-slot-lbl");
+    const src = slot.dataset.src;
+    if (!img || !src) continue;
+    if (lbl) lbl.textContent = `در حال بارگذاری صفحه ${idx + 1}...`;
+
+    await new Promise(resolve => {
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (ok) {
+          slot.dataset.loaded = "1";
+          slot.style.minHeight = "0";
+          slot.style.background = "transparent";
+          if (lbl) lbl.remove();
+          img.style.display = "block";
+        } else if (lbl) {
+          lbl.textContent = `خطا در بارگذاری صفحه ${idx + 1}`;
+        }
+        resolve();
+      };
+      const timer = setTimeout(() => done(false), 15000);
+      img.onload = () => done(true);
+      img.onerror = () => done(false);
+      img.src = src;
+      if (img.complete && img.naturalWidth > 0) done(true);
+    });
+  }
+}
+
 function ensureProReader() {
+  if (!document.getElementById("pr-protect-style")) {
+    const st = document.createElement("style");
+    st.id = "pr-protect-style";
+    st.textContent = `
+      #reader-overlay, #reader-overlay * {
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
+      #reader-overlay img {
+        pointer-events: none !important;
+        -webkit-user-drag: none !important;
+        -webkit-touch-callout: none !important;
+      }
+    `;
+    document.head.appendChild(st);
+  }
   let o = document.getElementById("reader-overlay");
   if (o) return o;
   o = document.createElement("div");
@@ -539,6 +606,8 @@ function ensureProReader() {
       if (val) o.style.setProperty(k, val);
     });
   }
+  o.addEventListener("contextmenu", e => { e.preventDefault(); return false; });
+  o.addEventListener("dragstart", e => { e.preventDefault(); return false; });
   document.body.appendChild(o);
 
   const pg = o.querySelector("#reader-page");
@@ -712,8 +781,14 @@ function crApplyMode() {
   if (!isScroll) { prStopAuto(); crShowPage(Math.min(crIdx, crPages.length)); return; }
   const box = document.getElementById("reader-pages"), sc = document.getElementById("reader-scroll");
   if (!crBuilt) {
-    box.innerHTML = crPages.map((p, i) => `<img src="${p}" alt="صفحه ${i + 1}" loading="${i < 3 ? "eager" : "lazy"}" style="display:block;width:100%;height:auto;background:#0c0e16;">`).join("");
+    box.innerHTML = crPages.map((p, i) => `
+      <div class="pr-page-slot" data-idx="${i}" data-src="${String(p).replace(/"/g, "&quot;")}" style="position:relative;width:100%;min-height:280px;background:#070912;display:flex;align-items:center;justify-content:center;">
+        <span class="pr-slot-lbl" style="font-size:12px;color:#475569;font-weight:700;">در صف بارگذاری (صفحه ${i + 1})</span>
+        <img alt="صفحه ${i + 1}" draggable="false" style="display:none;width:100%;height:auto;pointer-events:none;">
+      </div>`).join("");
     crBuilt = true;
+    prSeqToken++;
+    prRunSequentialLoad(crIdx || 0, prSeqToken);
   }
   const total = Math.max(1, crPages.length);
   const initPage = Math.min(total, Math.max(1, crIdx + 1));
@@ -810,6 +885,7 @@ function readerStep(dir) {
 }
 
 function closeProReader() {
+  prSeqToken++;
   prStopAuto();
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   const o = document.getElementById("reader-overlay");
