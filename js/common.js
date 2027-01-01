@@ -82,6 +82,7 @@ function toggleBookmark(id, ev) {
     showToast("به لیست مطالعه اضافه شد");
   }
   try { localStorage.setItem(BM_KEY, JSON.stringify(bookmarkedIds)); } catch (e) {}
+  if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync();
   updateBookmarkBadge();
   if (typeof renderArchive === "function") renderArchive();
   if (typeof updateDetailBookmarkUI === "function") updateDetailBookmarkUI();
@@ -108,6 +109,7 @@ function saveReadingProgress(mangaId, chapterNum, pageIdx, totalPages) {
       if (!map[mangaId].includes(chapterNum)) {
         map[mangaId].push(chapterNum);
         localStorage.setItem(READ_KEY, JSON.stringify(map));
+        if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync();
       }
     }
   } catch (e) {}
@@ -201,7 +203,7 @@ function ensureSpotChapters() {
         if (!cfg || !cfg.chapters) return;
         const real = Object.keys(cfg.chapters).filter(k => {
           const v = cfg.chapters[k];
-          return !Array.isArray(v) || v.some(p => String(p).startsWith("chapters/"));
+          return !Array.isArray(v) || v.some(p => (String(p).startsWith("chapters/") || String(p).includes("/chapters/") || String(p).startsWith("https://")));
         });
         if (real.length) {
           _spotLatestMap[String(id)] = real.reduce((a, b) => (Number(b) > Number(a) ? b : a), real[0]);
@@ -449,10 +451,12 @@ function setMangaShelfStatus(mangaId, status) {
     if (!bookmarkedIds.includes(Number(mangaId))) {
       bookmarkedIds.push(Number(mangaId));
       try { localStorage.setItem(BM_KEY, JSON.stringify(bookmarkedIds)); } catch (e) {}
+  if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync();
       updateBookmarkBadge();
     }
   }
   try { localStorage.setItem(SHELF_KEY, JSON.stringify(map)); } catch (e) {}
+  if (typeof scheduleBluCloudSync === "function") scheduleBluCloudSync();
   return map;
 }
 
@@ -482,3 +486,62 @@ function hydrateHeaderProfileAvatar() {
 }
 
 document.addEventListener("DOMContentLoaded", hydrateHeaderProfileAvatar);
+
+
+/* ---------- v56: Instant Background Cloud Sync to Member Profile (Supabase) ---------- */
+let _bluSyncTimer = null;
+function scheduleBluCloudSync() {
+  if (_bluSyncTimer) clearTimeout(_bluSyncTimer);
+  _bluSyncTimer = setTimeout(async () => {
+    try {
+      const raw = localStorage.getItem("bluManga_auth_session_v1");
+      if (!raw) return;
+      const sess = JSON.parse(raw);
+      if (!sess || !sess.user || !sess.access_token) return;
+
+      const sbUrl = "https://heozduhefvdrbqutcigx.supabase.co";
+      const sbKey = "sb_publishable_lgKxpuF3aYr-WeBQAYLPGA_k7axljBm";
+      let token = sess.access_token;
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (sess.refresh_token && sess.expires_at && sess.expires_at - nowSec < 120) {
+        const rr = await fetch(`${sbUrl}/auth/v1/token?grant_type=refresh_token`, {
+          method: "POST",
+          headers: { apikey: sbKey, "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: sess.refresh_token })
+        });
+        if (rr.ok) {
+          const nd = await rr.json();
+          token = nd.access_token;
+          sess.access_token = nd.access_token;
+          sess.refresh_token = nd.refresh_token;
+          sess.expires_at = nd.expires_at || (nowSec + (nd.expires_in || 3600));
+          localStorage.setItem("bluManga_auth_session_v1", JSON.stringify(sess));
+        }
+      }
+
+      const payload = {
+        user_id: sess.user.id,
+        bookmarks: Array.isArray(bookmarkedIds) ? bookmarkedIds : [],
+        reading_history: getReadingHistory(),
+        read_chapters: getReadChaptersMap(),
+        shelf_status: getShelfStatusMap(),
+        updated_at: new Date().toISOString()
+      };
+      const savedName = localStorage.getItem("blu_comment_name");
+      if (savedName) payload.display_name = savedName;
+      const savedAv = localStorage.getItem("bluManga_avatar_v1");
+      if (savedAv) payload.avatar_url = savedAv;
+
+      await fetch(`${sbUrl}/rest/v1/user_profiles?on_conflict=user_id`, {
+        method: "POST",
+        headers: {
+          apikey: sbKey,
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates"
+        },
+        body: JSON.stringify(payload)
+      });
+    } catch (e) {}
+  }, 1200);
+}

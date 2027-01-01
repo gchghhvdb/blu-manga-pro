@@ -415,7 +415,7 @@ async function renderLatestUpdates() {
     // Detect if this work has real uploaded chapters (under chapters/...) vs old sample panels
     const hasRealUpload = chKeys.some(k => {
       const v = cfg.chapters[k];
-      return !Array.isArray(v) || v.some(p => String(p).startsWith("chapters/"));
+      return !Array.isArray(v) || v.some(p => (String(p).startsWith("chapters/") || String(p).includes("/chapters/") || String(p).startsWith("https://")));
     });
 
     // Pick the newest chapter (by timestamp if available, else highest chapter number)
@@ -432,7 +432,7 @@ async function renderLatestUpdates() {
     if (hasRealUpload) {
       const realKeys = chKeys.filter(k => {
         const v = cfg.chapters[k];
-        return !Array.isArray(v) || v.some(p => String(p).startsWith("chapters/"));
+        return !Array.isArray(v) || v.some(p => (String(p).startsWith("chapters/") || String(p).includes("/chapters/") || String(p).startsWith("https://")));
       });
       if (realKeys.length) {
         const maxReal = realKeys.reduce((a, b) => (Number(b) > Number(a) ? b : a), realKeys[0]);
