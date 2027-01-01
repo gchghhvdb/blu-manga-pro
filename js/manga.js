@@ -474,6 +474,7 @@ function renderSourcePanel() {
           <span>مشاهده کانال / منبع</span>
           <i class="fa-solid fa-arrow-up-left-from-square" aria-hidden="true"></i>
         </a>` : ""}
+      <p class="source-support-note">با دنبال‌کردن این تیم، از زحمات مترجمان حمایت کنید و سریع‌تر از انتشار چپترهای جدید باخبر شوید.</p>
     </div>`;
 }
 
